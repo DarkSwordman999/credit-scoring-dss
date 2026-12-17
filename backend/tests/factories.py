@@ -12,6 +12,7 @@ def application_body(**over) -> dict:
         "client": {"last_name": "Тестов", "first_name": "Пётр", "middle_name": "Иванович",
                    "birth_date": (today - timedelta(days=40 * 365)).isoformat(),
                    "passport_series": "7015", "passport_number": f"{500000 + _counter[0]:06d}",
+                   "passport_issued": (today - timedelta(days=5 * 365)).isoformat(),
                    "citizenship": "РФ", "reg_address": "г. Тула", "phone": "+7 900 000-00-00", "email": ""},
         "employment": {"employment_type": "employee", "employer": "ООО «Ромашка»", "position": "инженер",
                        "experience_months": 60, "income_confirmed": 120000},

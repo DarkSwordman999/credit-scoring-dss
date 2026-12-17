@@ -126,6 +126,7 @@ export default function ApplicationForm() {
     }
   };
 
+  const employmentType = Form.useWatch(["employment", "employment_type"], form);
   const productId = Form.useWatch(["application", "product_id"], form);
   const product = products.find((p) => p.id === productId);
   const choice = (k: string) => Object.entries(dict?.choices[k] || {}).map(([value, label]) => ({ value, label }));
@@ -140,7 +141,7 @@ export default function ApplicationForm() {
         <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Заявку нельзя зарегистрировать"
                description={<ul style={{ margin: 0, paddingLeft: 18 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>} />
       )}
-      <Form form={form} layout="vertical" requiredMark="optional">
+      <Form form={form} layout="vertical">
         <Row gutter={16}>
           <Col xs={24} xl={12}>
             <Card title="Клиент" style={{ marginBottom: 16 }}>
@@ -158,7 +159,7 @@ export default function ApplicationForm() {
                   </Form.Item>
                 </Col>
                 <Col span={8}>
-                  <Form.Item name={["client", "passport_issued"]} label="Дата выдачи">
+                  <Form.Item name={["client", "passport_issued"]} label="Дата выдачи" required tooltip="Обязательно для регистрации заявки">
                     <DatePicker format="DD.MM.YYYY" style={{ width: "100%" }} />
                   </Form.Item>
                 </Col>
@@ -188,14 +189,15 @@ export default function ApplicationForm() {
                   </Form.Item>
                 </Col>
                 <Col span={16}>
-                  <Form.Item name={["client", "citizenship"]} label="Гражданство">
+                  <Form.Item name={["client", "citizenship"]} label="Гражданство" required tooltip="Обязательно для регистрации заявки">
                     <Input />
                   </Form.Item>
                 </Col>
               </Row>
-              <Form.Item name={["client", "reg_address"]} label="Адрес регистрации">
+              <Form.Item name={["client", "reg_address"]} label="Адрес регистрации" required tooltip="Обязательно для регистрации заявки">
                 <Input />
               </Form.Item>
+              <Typography.Text type="secondary">Для регистрации укажите телефон или e-mail.</Typography.Text>
               <Row gutter={12}>
                 <Col span={12}>
                   <Form.Item name={["client", "phone"]} label="Телефон">
@@ -225,12 +227,12 @@ export default function ApplicationForm() {
               </Row>
               <Row gutter={12}>
                 <Col span={10}>
-                  <Form.Item name={["employment", "employer"]} label="Работодатель">
+                  <Form.Item name={["employment", "employer"]} label="Работодатель" required={employmentType === "employee"}>
                     <Input />
                   </Form.Item>
                 </Col>
                 <Col span={8}>
-                  <Form.Item name={["employment", "position"]} label="Должность">
+                  <Form.Item name={["employment", "position"]} label="Должность" required={employmentType === "employee"}>
                     <Input />
                   </Form.Item>
                 </Col>

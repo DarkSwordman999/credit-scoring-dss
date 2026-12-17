@@ -56,6 +56,16 @@ def test_full_cycle_approve_and_issue(client, login, session):
     n = session.query(Notification).filter_by(application_id=app["id"]).one()
     assert "одобрен" in n.text and n.channel == "sms"
 
+    borrower = session.get(Application, app["id"]).client
+    issued_date = borrower.passport_issued
+    borrower.passport_issued = None
+    session.commit()
+    blocked = client.post(f"/api/applications/{app['id']}/issue", headers=login("officer"))
+    assert blocked.status_code == 400
+    assert "не указана дата выдачи паспорта" in blocked.json()["errors"]
+    borrower.passport_issued = issued_date
+    session.commit()
+
     r = client.post(f"/api/applications/{app['id']}/issue", headers=login("officer"))
     assert r.json()["status"] == "issued"
     loan = session.query(Loan).filter_by(application_id=app["id"]).one()
@@ -76,6 +86,23 @@ def test_registration_requires_consents_and_valid_fields(client, login):
     app = create(client, login, consents=[{"kind": "pd", "signed_at": "2025-01-01", "valid_until": expired},
                                           {"kind": "bki", "signed_at": "2025-01-01", "valid_until": expired}])
     assert register(client, login, app["id"]).status_code == 400
+
+
+def test_incomplete_draft_cannot_be_registered(client, login):
+    app = create(client, login, client={"passport_issued": None, "reg_address": " "},
+                 employment={"employer": "", "position": ""})
+    response = register(client, login, app["id"])
+    assert response.status_code == 400
+    assert set(response.json()["errors"]) == {
+        "не указана дата выдачи паспорта", "не указан адрес регистрации",
+        "не указан работодатель", "не указана должность",
+    }
+
+
+def test_pensioner_does_not_need_an_employer(client, login):
+    app = create(client, login, employment={"employment_type": "pensioner", "employer": "", "position": ""})
+    response = register(client, login, app["id"])
+    assert response.status_code == 200, response.text
 
 
 def test_bad_passport_format_rejected(client, login):

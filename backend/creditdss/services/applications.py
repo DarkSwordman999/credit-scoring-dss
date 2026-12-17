@@ -93,6 +93,27 @@ def update_draft(db: Session, user: User, app: Application, data: dict) -> Appli
     return app
 
 
+def required_application_details(app: Application) -> list[str]:
+    cl, emp = app.client, app.employment
+    errors = []
+    if cl.passport_issued is None:
+        errors.append("не указана дата выдачи паспорта")
+    elif not cl.birth_date < cl.passport_issued <= date.today():
+        errors.append("неверная дата выдачи паспорта")
+    for value, error in (
+        (cl.citizenship, "не указано гражданство"),
+        (cl.reg_address, "не указан адрес регистрации"),
+    ):
+        if not (value or "").strip():
+            errors.append(error)
+    if emp.employment_type == "employee":
+        if not (emp.employer or "").strip():
+            errors.append("не указан работодатель")
+        if not (emp.position or "").strip():
+            errors.append("не указана должность")
+    return errors
+
+
 def validate_for_registration(db: Session, app: Application) -> list[str]:
     """С-1: обязательные поля, форматы и диапазоны; С-2: действующие согласия на обработку ПДн и запрос в БКИ."""
     errors = []
@@ -107,6 +128,7 @@ def validate_for_registration(db: Session, app: Application) -> list[str]:
         errors.append("клиенту нет 18 лет")
     if not PASSPORT_SERIES.match(cl.passport_series or "") or not PASSPORT_NUMBER.match(cl.passport_number or ""):
         errors.append("серия паспорта — 4 цифры, номер — 6 цифр")
+    errors.extend(required_application_details(app))
     if not prod.active:
         errors.append(f"продукт «{prod.name}» не действует")
     if not float(prod.min_amount) <= float(app.amount) <= float(prod.max_amount):
@@ -457,6 +479,9 @@ def issue(db: Session, user: User, app: Application) -> Loan:
     """Кредит выдан: заявка передаётся в АБС для оформления договора (ПР 3, интеграция с АБС)."""
     if app.status != "approved":
         raise Conflict("Выдать можно только одобренную заявку")
+    errors = required_application_details(app)
+    if errors:
+        raise DomainError("Кредит нельзя выдать: " + "; ".join(errors), data={"errors": errors})
     d = (db.query(Decision).filter(Decision.application_id == app.id,
                                    Decision.outcome.in_(("approve", "approve_changed")))
          .order_by(Decision.id.desc()).first())
