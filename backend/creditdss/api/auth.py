@@ -1,5 +1,5 @@
 """Вход в систему (вариант использования «Авторизоваться») и сведения о текущем пользователе."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -35,9 +35,11 @@ class TokenOut(BaseModel):
 
 
 @router.post("/token", response_model=TokenOut, summary="Получить токен по логину и паролю")
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    username = form.username.strip()
+    request.app.state.login_limiter.check(request, username)
     with db_session("autocommit") as s:
-        user = s.query(User).filter(User.login == form.username.strip()).first()
+        user = s.query(User).filter(User.login == username).first()
     if user is None or not user.active or not check_credentials(user, form.password):
         raise HTTPException(401, "Неверный логин или пароль")
     audit.log(db, user, "Вход в систему")
