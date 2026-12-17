@@ -273,3 +273,24 @@ def test_settings_validation(client, login, session):
     r = client.put("/api/admin/settings", json={"bki_retries": 5}, headers=h)
     assert r.status_code == 200 and r.json()["values"]["bki_retries"] == 5
     assert appsettings.get(session, "bki_retries") == 5
+
+
+def test_search_binds_names_and_data_view_masks_passport_details(client, login):
+    create(client, login, client={"last_name": "O'Connor"})
+    create(client, login, client={"last_name": "ORiley"})
+    head = login("head")
+    result = client.get("/api/clients", headers=head, params={"q": "O'Connor"})
+    assert result.status_code == 200
+    assert result.json()["total"] == 1
+    assert "O'Connor" in result.json()["items"][0]["full_name"]
+    assert client.get("/api/clients", headers=head, params={"q": "O'Brien"}).json()["total"] == 0
+
+    analyst = login("analyst")
+    table = "/api/data/tables/clients"
+    response = client.get(table, headers=analyst)
+    assert response.status_code == 200
+    assert response.json()["items"]
+    for row in response.json()["items"]:
+        assert row["passport_series"] == row["passport_issued"] == "***"
+    denied = client.get(table, headers=analyst, params={"column": "passport_series", "value": "7015"})
+    assert denied.status_code == 400

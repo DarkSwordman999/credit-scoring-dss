@@ -22,7 +22,7 @@ VIEW = require("head", "risk_analyst", "admin")
 HIDDEN = {("users", "password_hash")}
 PII = {
     "clients": {"last_name", "first_name", "middle_name", "passport_number", "reg_address", "phone", "email",
-                "birth_date"},
+                "birth_date", "passport_series", "passport_issued"},
     "notifications": {"recipient", "text"},
     "stoplist": {"full_name", "passport_number"},
     "credit_reports": {"raw"},
