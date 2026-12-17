@@ -87,6 +87,8 @@ creditdss run         # http://127.0.0.1:8000/, API — /api/docs
 
 На демо-истории действующая версия даёт ROC AUC 0,79 (Gini 0,58) при требовании ТЗ не ниже 0,75. Подробнее — в [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
+[Развёртывание и испытания на стенде](docs/STAGING_TESTS.md)
+
 ## Практические работы
 
 | № | Тема | Отчёт |
