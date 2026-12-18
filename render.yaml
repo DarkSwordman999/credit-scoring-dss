@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: creditdss-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/Dockerfile.render
+    healthCheckPath: /api/health
+    envVars:
+      - key: CREDITDSS_RENDER_INSTANCE_URL
+        fromDatabase:
+          name: floraplan-demo-db
+          property: connectionString
+      - key: CREDITDSS_ADMIN_PASSWORD
+        sync: false
+      - key: CREDITDSS_SECRET_KEY
+        generateValue: true
+      - key: CREDITDSS_ABS_API_KEY
+        generateValue: true
+      - key: CREDITDSS_SCHEDULER_ENABLED
+        value: "false"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
