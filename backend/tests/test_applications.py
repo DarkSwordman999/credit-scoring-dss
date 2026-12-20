@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from creditdss import appsettings
-from creditdss.models import Application, AuditLog, BkiRequest, Loan, Notification
+from creditdss.models import Application, AuditLog, BkiRequest, CreditReport, Loan, Notification, ScoringResult
 from creditdss.services import integration
 
 from factories import application_body
@@ -143,6 +143,31 @@ def test_bki_unavailable_retries_then_scores(client, login, session, monkeypatch
     assert r.json()["status"] == "review"
 
 
+def test_next_scheduled_bureau_attempt_recovers_without_duplicates(client, login, session, monkeypatch):
+    from creditdss.services import applications
+
+    def down(subject):
+        raise integration.Unavailable("БКИ временно недоступно")
+
+    monkeypatch.setattr(integration, "demo_bki", down)
+    app = create(client, login)
+    card = register(client, login, app["id"]).json()
+    assert card["status"] == "collecting" and card["scoring"] is None
+    pending = session.query(BkiRequest).filter_by(application_id=app["id"]).one()
+    pending.next_attempt_at = datetime.now() - timedelta(seconds=1)
+    session.commit()
+
+    monkeypatch.setattr(integration, "demo_bki", lambda subject: dict(CLEAN_BKI, raw={"test": True}))
+    assert applications.retry_due(session) == 1
+    session.commit()
+    assert applications.retry_due(session) == 0
+    card = client.get(f"/api/applications/{app['id']}", headers=login("officer")).json()
+    assert card["status"] == "review" and card["scoring"] is not None
+    assert session.query(BkiRequest).filter_by(application_id=app["id"]).count() == 1
+    assert session.query(CreditReport).filter_by(application_id=app["id"]).count() == 1
+    assert session.query(ScoringResult).filter_by(application_id=app["id"]).count() == 1
+
+
 def test_decision_differs_requires_comment(client, login):
     app = create(client, login)
     sc = register(client, login, app["id"]).json()["scoring"]
@@ -177,6 +202,13 @@ def test_over_limit_goes_to_committee(client, login, session):
     assert r.status_code == 200 and r.json()["status"] == "approved"
     stages = [d["stage"] for d in r.json()["decisions"]]
     assert stages == ["underwriter", "committee"]
+    issue = f"/api/applications/{app['id']}/issue"
+    assert client.post(issue, headers=login("underwriter")).status_code == 403
+    issued = client.post(issue, headers=login("officer"))
+    assert issued.status_code == 200 and issued.json()["status"] == "issued"
+    assert issued.json()["loan"]["contract_number"]
+    assert client.post(issue, headers=login("officer")).status_code == 409
+    assert session.query(Loan).filter_by(application_id=app["id"]).count() == 1
 
 
 def test_stop_factor_reject_reason_for_client(client, login, session):
