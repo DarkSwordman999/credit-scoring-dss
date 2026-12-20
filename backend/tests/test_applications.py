@@ -144,7 +144,7 @@ def test_bki_unavailable_retries_then_scores(client, login, session, monkeypatch
 
 
 def test_next_scheduled_bureau_attempt_recovers_without_duplicates(client, login, session, monkeypatch):
-    from creditdss.services import applications
+    from creditdss.scheduler import job_retry
 
     def down(subject):
         raise integration.Unavailable("БКИ временно недоступно")
@@ -154,13 +154,16 @@ def test_next_scheduled_bureau_attempt_recovers_without_duplicates(client, login
     card = register(client, login, app["id"]).json()
     assert card["status"] == "collecting" and card["scoring"] is None
     pending = session.query(BkiRequest).filter_by(application_id=app["id"]).one()
+    assert pending.status == "pending" and pending.attempts == 1
+    assert pending.next_attempt_at > datetime.now()
     pending.next_attempt_at = datetime.now() - timedelta(seconds=1)
     session.commit()
 
     monkeypatch.setattr(integration, "demo_bki", lambda subject: dict(CLEAN_BKI, raw={"test": True}))
-    assert applications.retry_due(session) == 1
-    session.commit()
-    assert applications.retry_due(session) == 0
+    job_retry()
+    job_retry()
+    session.expire_all()
+    assert pending.status == "ok" and pending.next_attempt_at is None and pending.attempts == 1
     card = client.get(f"/api/applications/{app['id']}", headers=login("officer")).json()
     assert card["status"] == "review" and card["scoring"] is not None
     assert session.query(BkiRequest).filter_by(application_id=app["id"]).count() == 1

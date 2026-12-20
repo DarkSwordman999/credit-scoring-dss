@@ -5,7 +5,7 @@ RUN npm ci --no-fund --no-audit
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.12-slim
+FROM python:3.12-slim AS backend
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     CREDITDSS_DATA_DIR=/tmp/creditdss
 WORKDIR /app
@@ -15,5 +15,14 @@ COPY backend/creditdss ./creditdss
 COPY --from=frontend /app/backend/creditdss/static ./creditdss/static
 COPY deploy/start-render.sh deploy/render_database.py ./
 RUN pip install . && useradd --system --uid 1000 credit
+
+FROM backend AS bureau-check
+COPY backend/tests ./tests
+RUN pip install pytest==8.3.4 \
+    && python -m pytest -q tests/test_applications.py::test_next_scheduled_bureau_attempt_recovers_without_duplicates \
+    && touch /tmp/bureau-check-passed
+
+FROM backend
+COPY --from=bureau-check /tmp/bureau-check-passed /tmp/bureau-check-passed
 USER credit
 CMD ["sh", "/app/start-render.sh"]
