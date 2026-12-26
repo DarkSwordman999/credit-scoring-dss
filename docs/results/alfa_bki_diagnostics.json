@@ -1,0 +1,24 @@
+{
+  "models": {
+    "ensemble": {
+      "auc": 0.7132005665255611,
+      "bootstrap_95": [
+        0.7007869163572944,
+        0.723462178800801
+      ]
+    },
+    "catboost": {
+      "auc": 0.7132171565899097,
+      "bootstrap_95": [
+        0.6986082049478107,
+        0.7230807080630038
+      ]
+    }
+  },
+  "paired_auc_difference_ensemble_minus_catboost": -1.6590064348620537e-05,
+  "paired_difference_95": [
+    -0.002929720135668984,
+    0.003283122283416276
+  ],
+  "bootstrap_replicates": 150
+}
