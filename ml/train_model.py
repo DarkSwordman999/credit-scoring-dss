@@ -9,7 +9,7 @@ from .credit_model import FEATURES, DATE, TARGET, train
 
 def demo_data(n,seed):
     df=make_dataset(n).rename(columns={"default":TARGET})
-    rng=np.random.default_rng(seed)
+    rng=np.random.default_rng(seed + 10007)
     df[DATE]=pd.Timestamp("2020-01-01")+pd.to_timedelta(rng.integers(0,1460,len(df)),unit="D")
     return df
 
