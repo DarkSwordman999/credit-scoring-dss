@@ -7,8 +7,7 @@ import pandas as pd
 from fastapi import FastAPI,Depends,HTTPException
 from pydantic import BaseModel,Field,ConfigDict
 from .lifecycle import load_active,drift
-from .real_benchmark import scores
-from .tune import outcome_curve
+from .quality import scores,outcome_curve
 from .serving_common import access,ui
 from .runtime import install_runtime,read_key
 
@@ -49,7 +48,7 @@ def shapley(artifact,row,permutations=16):
     """
     import itertools
     estimator=getattr(artifact["model"],"estimator",None)
-    if artifact["domain"]=="bki":
+    if artifact["domain"]=="bki" and estimator is not None:
         from catboost import CatBoostClassifier,Pool
         z=None
         if isinstance(estimator,CatBoostClassifier):
@@ -98,10 +97,10 @@ def shapley(artifact,row,permutations=16):
             "contributions":[{"feature":k,"probability_delta":v} for k,v in sorted_phi[:10]],
             "other_contribution":sum(v for _,v in sorted_phi[10:]),"causal":False}
 
-def create_app(root:Path,kind:str,key:str,settings=None):
+def create_app(root:Path,kind:str,key:str,settings=None,loader=None,signature=None):
     if kind not in ("bki","bondora"):raise ValueError("Unknown credit schema")
     check=access(key);app=FastAPI(title="CreditDSS research ML",version="1")
-    cache=install_runtime(app,root,"credit-"+kind,key,settings)
+    cache=install_runtime(app,root,"credit-"+kind,key,settings,loader,signature)
     def current():
         try:return cache.get()
         except RuntimeError as e:raise HTTPException(503,"No verified research model; authoritative expert scorer remains available") from e
@@ -112,7 +111,7 @@ def create_app(root:Path,kind:str,key:str,settings=None):
         _,m,f=current();return {"status":"ok","fallback_version":f,"research_only":True}
     @app.get("/v1/model",dependencies=[Depends(check)])
     def model():
-        _,m,f=current();return {**m,"fallback_version":f}
+        _,m,f=current();return {**{k:v for k,v in m.items() if k!="spec"},"fallback_version":f}
     @app.post("/v1/predict",dependencies=[Depends(check)])
     def predict(req:Batch):
         a,m,f=current()
@@ -138,7 +137,7 @@ def create_app(root:Path,kind:str,key:str,settings=None):
         if len({r["rn"] for r in records})!=len(records):raise HTTPException(422,"Unique rn required")
         d=pd.DataFrame(records)
         try:
-            observed=(aggregate_extended(d) if extended else aggregate(d)).fillna(0)
+            observed=(aggregate_extended(d,recent=any(c.startswith("recent3_") for c in a["columns"])) if extended else aggregate(d)).fillna(0)
             unexpected=[c for c in observed if c not in a["columns"] and (observed[c]!=0).any()]
             x=observed.reindex(columns=a["columns"],fill_value=0)
             q=float(a["model"].predict_proba(x)[0,1])
