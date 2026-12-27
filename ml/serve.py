@@ -10,6 +10,7 @@ from .lifecycle import load_active,drift
 from .real_benchmark import scores
 from .tune import outcome_curve
 from .serving_common import access,ui
+from .runtime import install_runtime,read_key
 
 class Batch(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -44,18 +45,15 @@ def validated(rows,artifact):
 
 def shapley(artifact,row,permutations=16):
     """Baseline-substitution Shapley values of calibrated probability.
-    Exact for <=4 features, permutation estimate otherwise. Not causal.
+    Exact for <=4 features, grouped permutation estimate otherwise. Not causal.
     """
     import itertools
     estimator=getattr(artifact["model"],"estimator",None)
     if artifact["domain"]=="bki":
         from catboost import CatBoostClassifier,Pool
-        from lightgbm import LGBMClassifier
         z=None
         if isinstance(estimator,CatBoostClassifier):
             z=np.asarray(estimator.get_feature_importance(Pool(row),type="ShapValues"))[0]
-        elif isinstance(estimator,LGBMClassifier):
-            z=np.asarray(estimator.predict(row,pred_contrib=True))[0]
         if z is not None and len(z)==len(row.columns)+1:
             pairs=sorted(zip(row.columns,z[:-1]),key=lambda v:abs(v[1]),reverse=True)
             return {"method":"native TreeSHAP","scale":"uncalibrated raw logit","baseline_logit":float(z[-1]),
@@ -66,27 +64,46 @@ def shapley(artifact,row,permutations=16):
     original=row.iloc[0].to_dict();base=original.copy()
     for c in cols:
         st=ref[c];base[c]=st["median"] if st["kind"]=="numeric" else st["mode"]
-    rng=np.random.default_rng(42)
-    orders=list(itertools.permutations(cols)) if len(cols)<=4 else [list(rng.permutation(cols)) for _ in range(permutations)]
+    # Native LightGBM SHAP is intentionally disabled (CVE-2026-92786).
+    # Group wide encoded histories to bound latency/memory and preserve correlated fields.
+    groups={}
+    if len(cols)>20:
+        for c in cols:
+            if c.startswith("latest_"):group="latest_contract"
+            elif c.startswith("pay_recent"):group="recent_payment_codes"
+            elif c.startswith("pay_history"):group="historical_payment_codes"
+            elif c.startswith(("is_zero","pclose_flag","fclose_flag")):group="contract_flags"
+            elif "overdue" in c or any(k in c for k in ("loans5","loans3060","loans6090","loans90","over2limit")):group="delinquency_codes"
+            elif "credit_limit" in c or "outstanding" in c or "util" in c:group="credit_balance_codes"
+            elif c.startswith("pre_"):group="other_binned_codes"
+            elif c.startswith("enc_"):group="contract_category_codes"
+            else:group="contract_count"
+            groups.setdefault(group,[]).append(c)
+    else:groups={c:[c] for c in cols}
+    labels=list(groups);rng=np.random.default_rng(42)
+    orders=list(itertools.permutations(labels)) if len(cols)<=4 else [list(rng.permutation(labels)) for _ in range(permutations)]
     states=[]
     for order in orders:
         cur=base.copy();states.append(cur.copy())
-        for c in order:cur[c]=original[c];states.append(cur.copy())
+        for label in order:
+            for c in groups[label]:cur[c]=original[c]
+            states.append(cur.copy())
     p=artifact["model"].predict_proba(pd.DataFrame(states,columns=row.columns))[:,1]
-    chunks=p.reshape(len(orders),len(cols)+1);phi=dict.fromkeys(cols,0.)
+    chunks=p.reshape(len(orders),len(labels)+1);phi=dict.fromkeys(labels,0.)
     for order,values in zip(orders,chunks):
         for c,v in zip(order,np.diff(values)):phi[c]+=float(v)/len(orders)
     sorted_phi=sorted(phi.items(),key=lambda z:abs(z[1]),reverse=True)
-    return {"method":"baseline substitution Shapley, exact permutations" if len(cols)<=4 else "baseline substitution Shapley, 16 seeded permutations",
+    return {"method":"baseline substitution Shapley, exact permutations" if len(cols)<=4 else "grouped baseline substitution Shapley, 16 seeded permutations",
             "baseline_probability":float(chunks[0,0]),"probability":float(chunks[0,-1]),
             "contributions":[{"feature":k,"probability_delta":v} for k,v in sorted_phi[:10]],
             "other_contribution":sum(v for _,v in sorted_phi[10:]),"causal":False}
 
-def create_app(root:Path,kind:str,key:str):
+def create_app(root:Path,kind:str,key:str,settings=None):
     if kind not in ("bki","bondora"):raise ValueError("Unknown credit schema")
     check=access(key);app=FastAPI(title="CreditDSS research ML",version="1")
+    cache=install_runtime(app,root,"credit-"+kind,key,settings)
     def current():
-        try:return load_active(root,"credit-"+kind)
+        try:return cache.get()
         except RuntimeError as e:raise HTTPException(503,"No verified research model; authoritative expert scorer remains available") from e
     @app.get("/",include_in_schema=False)
     def home():return ui("CreditDSS ML — исследование","v1/predict")
@@ -145,4 +162,4 @@ def create_app(root:Path,kind:str,key:str):
         return results
     return app
 def app():
-    return create_app(Path(os.environ["ML_REGISTRY"]),os.environ.get("ML_CREDIT_KIND","bki"),os.environ["ML_RESEARCH_KEY"])
+    return create_app(Path(os.environ["ML_REGISTRY"]),os.environ.get("ML_CREDIT_KIND","bki"),read_key())

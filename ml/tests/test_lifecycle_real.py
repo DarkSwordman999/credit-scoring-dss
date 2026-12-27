@@ -109,3 +109,20 @@ def test_main_proxy_real_and_unavailable(real):
     cli=TestClient(mount_proxy(main_app(),"http://127.0.0.1:8011",httpx.MockTransport(unavailable)))
     r=cli.post("/api/ml/v1/predict",headers=HEADERS,json={"rows":rows[:1]})
     assert r.status_code==503 and r.json()["authoritative_system_unchanged"]
+
+def test_real_cache_refresh_and_release_gate(real,monkeypatch):
+    from ml import runtime
+    from ml.release_gate import evaluate
+    kind,root,_,_,_,_=real
+    original=runtime.load_active;calls=[]
+    def counted(*a,**kw):
+        calls.append(True);return original(*a,**kw)
+    monkeypatch.setattr(runtime,"load_active",counted)
+    cli=TestClient(create_app(root,kind,KEY))
+    assert cli.get("/health/ready").status_code==200
+    assert cli.get("/health/ready").status_code==200
+    assert len(calls)==1 and evaluate(root)["production_eligible"] is False
+    with (root/"v1"/"model.joblib").open("ab") as f:f.write(b"tamper-test")
+    assert cli.get("/health/ready").status_code==503
+    assert cli.get("/health/live").status_code==200
+    assert "ml_model_ready 0" in cli.get("/metrics",headers=HEADERS).text
