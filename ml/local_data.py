@@ -14,18 +14,21 @@ REQUIRED=["application_key","issued_at","features_observed_at","outcome_observed
 def validate(d,meta):
     if meta.get("synthetic") is not False or meta.get("target_definition")!="90+ days past due within 12 months of issuance" or not meta.get("source") or not meta.get("provenance_verified_by"):
         raise ValueError("Authorised real-data provenance and exact target definition required")
-    if set(d.columns)!=set(REQUIRED):raise ValueError("Exact anonymised contract only; no personal fields")
-    if d.application_key.isna().any() or d.application_key.duplicated().any():raise ValueError("Unique pseudonymous key required")
-    d=d.copy()
+    if d.empty or len(d.columns)!=len(REQUIRED) or set(d.columns)!=set(REQUIRED):raise ValueError("Nonempty exact anonymised contract only; no personal fields")
+    keys=d.application_key.astype("string")
+    if keys.isna().any() or keys.str.strip().ne(keys).any() or keys.str.len().eq(0).any() or keys.duplicated().any():raise ValueError("Unique nonblank pseudonymous key required")
+    d=d.copy();d.application_key=keys
     for c in ("issued_at","features_observed_at","outcome_observed_through"):
         d[c]=pd.to_datetime(d[c],errors="raise").dt.normalize()
         if d[c].isna().any():raise ValueError("Dates required")
-    cutoff=pd.Timestamp(meta["as_of"]).normalize()
-    if (d.features_observed_at>d.issued_at).any() or (d.issued_at>cutoff).any() or (d.outcome_observed_through>cutoff).any():raise ValueError("Temporal data contract violated")
+    cutoff=pd.Timestamp(meta.get("as_of"))
+    if pd.isna(cutoff):raise ValueError("Valid as_of date required")
+    cutoff=cutoff.normalize()
+    if (d.outcome_observed_through<d.issued_at).any() or (d.features_observed_at>d.issued_at).any() or (d.issued_at>cutoff).any() or (d.outcome_observed_through>cutoff).any():raise ValueError("Temporal data contract violated")
     for c in FEATURES+["max_dpd_12m"]:
         d[c]=pd.to_numeric(d[c],errors="raise")
         if (d[c].dropna()<0).any() or not np.isfinite(d[c].dropna()).all():raise ValueError("Nonnegative finite feature required")
-    if (d.amount.dropna()<=0).any() or (d.term_months.dropna()<=0).any():raise ValueError("Invalid issuance amount or term")
+    if d[["amount","term_months"]].isna().any().any() or (d.amount<=0).any() or (d.term_months<=0).any() or (d.term_months%1!=0).any():raise ValueError("Invalid issuance amount or term")
     mature=(d.issued_at+pd.DateOffset(years=1)<=cutoff)&(d.outcome_observed_through>=d.issued_at+pd.DateOffset(years=1))
     known=mature&d.max_dpd_12m.notna()
     # Do not include an early positive from a still-immature cohort; prevents censoring bias.
@@ -38,8 +41,8 @@ def validate(d,meta):
 def split(x,val_start,val_end,cal_start,cal_end,test_start,test_end):
     times=list(map(pd.Timestamp,(val_start,val_end,cal_start,cal_end,test_start,test_end)))
     v1,v2,c1,c2,t1,t2=times
-    if not v1<v2<=c1<c2<=t1<t2 or c2+pd.DateOffset(years=1)>t1:
-        raise ValueError("Invalid chronological partitions or final maturity gap")
+    if not v1<v2<=c1<c2<=t1<t2 or v2+pd.DateOffset(years=1)>c1 or c2+pd.DateOffset(years=1)>t1:
+        raise ValueError("Invalid chronological partitions or maturity gap between selection, calibration and test")
     d=x.issued_at
     parts={"train":x[d<v1-pd.DateOffset(years=1)],
            "validation":x[(d>=v1)&(d<v2)],"calibration":x[(d>=c1)&(d<c2)],"test":x[(d>=t1)&(d<t2)]}
@@ -49,7 +52,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ("csv","metadata","output"):p.add_argument("--"+n,type=Path,required=True)
     a=p.parse_args()
-    x,r=validate(pd.read_csv(a.csv),json.loads(a.metadata.read_text(encoding="utf-8")))
+    x,r=validate(pd.read_csv(a.csv,dtype={"application_key":"string"}),json.loads(a.metadata.read_text(encoding="utf-8")))
     r["data_sha256"]=sha256(a.csv)
     a.output.mkdir(parents=True,exist_ok=False)
     x.to_csv(a.output/"mature-anonymized.csv",index=False);atomic_json(a.output/"report.json",r);print(json.dumps(r,ensure_ascii=False,indent=2))
