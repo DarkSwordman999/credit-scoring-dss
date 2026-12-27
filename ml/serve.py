@@ -69,6 +69,7 @@ def shapley(artifact,row,permutations=16):
     if len(cols)>20:
         for c in cols:
             if c.startswith("latest_"):group="latest_contract"
+            elif c.startswith("seq_"):group="categorical_sequence_patterns"
             elif c.startswith("pay_recent"):group="recent_payment_codes"
             elif c.startswith("pay_history"):group="historical_payment_codes"
             elif c.startswith(("is_zero","pclose_flag","fclose_flag")):group="contract_flags"
@@ -125,8 +126,8 @@ def create_app(root:Path,kind:str,key:str,settings=None,loader=None,signature=No
     @app.post("/v1/bki/raw",dependencies=[Depends(check)])
     def raw_bki(req:RawBki):
         if kind!="bki":raise HTTPException(422,"Not an ODS BKI research model")
-        from .bki_data import COLUMNS,EXTRA,aggregate,aggregate_extended
-        a,m,f=current();extended=any(x.startswith("latest_") for x in a["columns"])
+        from .bki_data import COLUMNS,EXTRA,schema_kind,aggregate_for_schema
+        a,m,f=current();extended,_,_=schema_kind(a["columns"])
         required=set(COLUMNS[1:]+(EXTRA if extended else []));records=[]
         for row in req.contracts:
             if set(row)!=required:raise HTTPException(422,"Exact encoded ODS raw history fields required; no IDs")
@@ -137,9 +138,7 @@ def create_app(root:Path,kind:str,key:str,settings=None,loader=None,signature=No
         if len({r["rn"] for r in records})!=len(records):raise HTTPException(422,"Unique rn required")
         d=pd.DataFrame(records)
         try:
-            observed=(aggregate_extended(d,recent=any(c.startswith("recent3_") for c in a["columns"])) if extended else aggregate(d)).fillna(0)
-            unexpected=[c for c in observed if c not in a["columns"] and (observed[c]!=0).any()]
-            x=observed.reindex(columns=a["columns"],fill_value=0)
+            x,unexpected=aggregate_for_schema(d,a["columns"])
             q=float(a["model"].predict_proba(x)[0,1])
         except ValueError as e:raise HTTPException(422,str(e)) from e
         return {"source_probability":q,"model_version":m["version"],"fallback_version":f,"research_only":True,

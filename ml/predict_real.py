@@ -3,18 +3,16 @@ import argparse
 from pathlib import Path
 import joblib
 import pandas as pd
-from .bki_data import aggregate,COLUMNS
+from .bki_data import aggregate_for_schema
 
 def predict(model,source,kind):
+    artifact=model if isinstance(model,dict) else None
+    if artifact is not None:model=artifact["model"]
     if kind=="bondora":
         return pd.DataFrame({"probability_bondora_default_12m":model.predict_proba(source)[:,1]})
     if kind=="bki":
-        absent=set(COLUMNS)-set(source.columns)
-        if absent:raise ValueError(f"Missing BKI source columns: {sorted(absent)}")
-        x=aggregate(source[COLUMNS])
-        # A category absent from a single application's history has a true count of zero.
-        # New code categories are ignored until the source schema/model is reviewed.
-        x=x.reindex(columns=model.columns,fill_value=0).fillna(0)
+        cols=artifact["columns"] if artifact is not None else model.columns
+        x,_=aggregate_for_schema(source,cols)
         return pd.DataFrame({"id":x.index,"probability_ods_flag":model.predict_proba(x)[:,1]})
     raise ValueError(f"Unsupported source {kind}")
 
