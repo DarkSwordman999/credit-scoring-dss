@@ -88,7 +88,7 @@ def test_raw_ods_inference(real):
     d=next(pq.ParquetFile(path).iter_batches(batch_size=2000,columns=COLUMNS+(EXTRA if extended else []))).to_pandas()
     d=d[d.id!=d.id.iloc[-1]]
     group=d[d.id==d.id.iloc[0]].copy()
-    expected=(aggregate_extended(group) if extended else aggregate(group)).fillna(0).reindex(columns=a["columns"],fill_value=0)
+    expected=(aggregate_extended(group,recent=any(c.startswith("recent3_") for c in a["columns"])) if extended else aggregate(group)).fillna(0).reindex(columns=a["columns"],fill_value=0)
     rows=group.drop(columns="id").astype(object).where(group.drop(columns="id").notna(),None).to_dict("records")
     cli=TestClient(create_app(root,kind,KEY))
     r=cli.post("/v1/bki/raw",headers=HEADERS,json={"contracts":rows})
