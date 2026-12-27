@@ -7,3 +7,7 @@ tools/report_generator/out_test/
 
 # Local training artifacts and input CSV files
 artifacts/
+
+# Local approved real-data snapshots and pipeline work directories
+data/
+work/

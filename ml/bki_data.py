@@ -45,31 +45,57 @@ def aggregate(frame):
             features[f"pay_{period}_code_{int(code)}"]=totals/(len(cols)*n)
     return features.astype("float32")
 
-def build(directory,step=10):
-    if step<1:raise ValueError("step must be positive")
+
+# All additional fields are encoded categories with random code assignment.
+# Source description confirms rn orders contracts by opening date; use latest contract codes only.
+EXTRA=["pre_since_confirmed","pre_pterm","pre_fterm","pre_till_pclose","pre_till_fclose",
+       "pre_loans_credit_limit","pre_loans_next_pay_summ","pre_loans_outstanding",
+       "pre_loans_total_overdue","pre_loans_max_overdue_sum","pre_loans_credit_cost_rate",
+       "pre_loans5","pre_loans530","pre_loans3060","pre_loans6090",
+       "pre_over2limit","pre_maxover2limit","enc_loans_account_cur"]
+def aggregate_extended(frame):
+    if frame.duplicated(["id","rn"]).any():raise ValueError("Duplicate contract ordering")
+    base=aggregate(frame)
+    count=base["n_contracts"]
+    latest=frame.sort_values(["id","rn"]).groupby("id",sort=True).tail(1).set_index("id")
+    parts=[base]
+    for c in EXTRA:
+        hist=pd.crosstab(frame.id,frame[c]).astype("float32")
+        hist.columns=[f"{c}_code_{int(k)}" for k in hist.columns]
+        parts.append(hist)
+        parts.append(hist.div(count,axis=0).add_suffix("_share"))
+    for c in CODES+EXTRA+PAY[:3]+FLAGS:
+        # One-hot of latest known contract, not ordinal interpretation of code values.
+        hist=pd.get_dummies(latest[c].astype("Int64"),prefix=f"latest_{c}",dtype="float32")
+        parts.append(hist)
+    return pd.concat(parts,axis=1).astype("float32")
+
+def build(directory,step=10,remainder=0,extended=False):
+    if step<1 or not 0<=remainder<step:raise ValueError("invalid sampling step/remainder")
     target=pd.read_csv(directory/"train_target.csv")
     if target.id.duplicated().any() or not target.flag.isin([0,1]).all():raise ValueError("Invalid labelled source")
-    selected=target[target.id%step==0].set_index("id")
+    selected=target[target.id%step==remainder].set_index("id")
     frames=[];products=0
     for path in sorted(directory.glob("train_data_*.pq")):
         f=pq.ParquetFile(path)
         # Read each real partition and keep a fixed, outcome-independent ID sample.
-        d=f.read(columns=COLUMNS).to_pandas()
-        d=d[d.id%step==0];products+=len(d)
-        frames.append(aggregate(d));print(path.name,len(d),len(frames[-1]),flush=True)
+        d=f.read(columns=COLUMNS+EXTRA if extended else COLUMNS).to_pandas()
+        d=d[d.id%step==remainder];products+=len(d)
+        frames.append(aggregate_extended(d) if extended else aggregate(d));print(path.name,len(d),len(frames[-1]),flush=True)
     if not frames:raise ValueError("No BKI partitions")
     x=pd.concat(frames,axis=0).sort_index()
     if x.index.duplicated().any():raise ValueError("An application crossed archive partitions; merge histories before aggregation")
     if set(x.index)!=set(selected.index):raise ValueError("Incomplete history or unmatched label")
     x=x.fillna(0).join(selected[["flag"]])
     return x,{"all_labelled_applications":len(target),"sampled_applications":len(x),"sampled_credit_products":products,
-              "features":len(x.columns)-1,"selection":"id % step == 0","step":step}
+              "features":len(x.columns)-1,"selection":f"id % {step} == {remainder}","step":step,"remainder":remainder,"extended":extended}
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--archive",type=Path,required=True);ap.add_argument("--work-dir",type=Path,required=True)
     ap.add_argument("--output",type=Path,required=True);ap.add_argument("--step",type=int,default=10)
+    ap.add_argument("--remainder",type=int,default=0);ap.add_argument("--extended",action="store_true")
     a=ap.parse_args();extract_archive(a.archive,a.work_dir)
-    x,meta=build(a.work_dir,a.step);x.to_parquet(a.output)
+    x,meta=build(a.work_dir,a.step,a.remainder,a.extended);x.to_parquet(a.output)
     import json
     a.output.with_suffix(".json").write_text(json.dumps(meta,indent=2),encoding="utf-8");print(meta,flush=True)
 if __name__=="__main__":main()
