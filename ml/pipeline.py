@@ -23,7 +23,11 @@ def main():
     if a.if_changed:
         for path in a.registry.glob("*/manifest.json"):
             m=load_json(path);conf=m.get("pipeline_config",{})
-            if m.get("domain")=="credit-"+a.kind and m.get("data_sha256")==digest and conf.get("remainder")==a.remainder:
+            remainder=conf.get("remainder")
+            # Existing first-stage manifests predate the explicit pipeline_config field.
+            if remainder is None and m.get("domain")=="credit-bondora":remainder=1
+            if remainder is None and m.get("domain")=="credit-bki" and len(m.get("schema",[]))==99:remainder=1
+            if m.get("domain")=="credit-"+a.kind and m.get("data_sha256")==digest and remainder==a.remainder:
                 print("Unchanged source and configuration; candidate already exists",m["version"]);return
     if (a.registry/a.version).exists():raise FileExistsError("Immutable registry version already exists")
     a.work.mkdir(parents=True,exist_ok=False)
