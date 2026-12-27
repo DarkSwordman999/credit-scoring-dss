@@ -89,9 +89,9 @@ export default function ApplicationCard() {
             </Popconfirm>
           )}
           {a.includes("refuse") && (
-            <Popconfirm title="Клиент отказался от кредита?" onConfirm={() => act("refuse", "Отказ клиента зафиксирован", { comment: "" })}>
+            <Popconfirm title={c.status === "draft" ? "Закрыть черновик без удаления истории?" : "Клиент отказался от кредита?"} onConfirm={() => act("refuse", "Отказ клиента зафиксирован", { comment: "" })}>
               <Button danger loading={busy}>
-                Отказ клиента
+                {c.status === "draft" ? "Закрыть черновик" : "Отказ клиента"}
               </Button>
             </Popconfirm>
           )}

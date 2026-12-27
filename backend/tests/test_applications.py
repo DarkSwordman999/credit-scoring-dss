@@ -329,3 +329,60 @@ def test_search_binds_names_and_data_view_masks_passport_details(client, login):
         assert row["passport_series"] == row["passport_issued"] == "***"
     denied = client.get(table, headers=analyst, params={"column": "passport_series", "value": "7015"})
     assert denied.status_code == 400
+
+
+def test_active_duplicate_and_new_after_final(client, login, session):
+    from creditdss.models import Client, Employment
+    body = application_body()
+    h = login("officer")
+    first = client.post("/api/applications", json=body, headers=h).json()
+    assert first["status"] == "draft"
+    res = client.post("/api/applications", json=body, headers=h)
+    assert res.status_code == 409 and "незавершённая" in res.json()["detail"]
+    assert session.query(Application).count() == 1
+    assert session.query(Employment).count() == 1
+    assert session.query(Client).count() == 1
+    assert client.put(f"/api/applications/{first['id']}", json=body, headers=h).status_code == 200
+    assert client.post(f"/api/applications/{first['id']}/refuse", json={"comment": "Клиент отменил черновик"}, headers=h).status_code == 200
+    second = client.post("/api/applications", json=body, headers=h)
+    assert second.status_code == 200
+    session.expire_all()
+    assert session.query(Client).count() == 1
+    assert [a.status for a in session.query(Application).order_by(Application.id)] == ["client_refused", "draft"]
+
+
+def test_concurrent_application_same_identity(client, login, session):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from creditdss.models import Client, Employment
+    h = login("officer")
+    body = application_body()
+    gate = Barrier(2)
+    def submit(_):
+        gate.wait(timeout=10)
+        return client.post("/api/applications", json=body, headers=h)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(submit, range(2)))
+    assert sorted(r.status_code for r in results) == [200, 409]
+    assert session.query(Application).count() == 1
+    assert session.query(Employment).count() == 1
+    assert session.query(Client).count() == 1
+
+
+def test_draft_reassignment_rejected_and_index_enforced(client, login, session):
+    from sqlalchemy.exc import IntegrityError
+    from creditdss import db
+    h = login("officer")
+    body1, body2 = application_body(), application_body()
+    a = client.post("/api/applications", json=body1, headers=h).json()
+    b = client.post("/api/applications", json=body2, headers=h).json()
+    assert client.put(f"/api/applications/{b['id']}", json=body1, headers=h).status_code == 409
+    session.expire_all()
+    first, second = session.get(Application, a["id"]), session.get(Application, b["id"])
+    assert first.client_id != second.client_id
+    with db.session("immediate") as s:
+        item = s.get(Application, second.id)
+        item.client_id = first.client_id
+        with pytest.raises(IntegrityError):
+            s.flush()
+        s.rollback()

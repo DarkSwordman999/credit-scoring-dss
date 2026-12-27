@@ -6,8 +6,8 @@
 """
 from datetime import date, datetime
 
-from sqlalchemy import (JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text,
-                        UniqueConstraint, func)
+from sqlalchemy import (JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text,
+                        UniqueConstraint, func, text)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -125,6 +125,11 @@ class Employment(Base):
 class Application(Base):
     """Заявка — центральный объект системы."""
     __tablename__ = "applications"
+    __table_args__ = (
+        Index("uq_application_active_client", "client_id", unique=True,
+              postgresql_where=text("status NOT IN ('rejected', 'issued', 'client_refused')"),
+              sqlite_where=text("status NOT IN ('rejected', 'issued', 'client_refused')")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(30), unique=True)
     client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"))

@@ -114,7 +114,7 @@ def actions(user: User, app: Application) -> list[str]:
     out = []
     if r == "credit_officer":
         if s == "draft":
-            out += ["edit", "register", "upload"]
+            out += ["edit", "register", "upload", "refuse"]
         if s in ("registered", "collecting"):
             out += ["collect"]
         if s == "docs_required":
@@ -369,7 +369,7 @@ def issue(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_
     return card(db, app, user)
 
 
-@router.post("/{app_id}/refuse", summary="Клиент отказался от кредита")
+@router.post("/{app_id}/refuse", summary="Закрыть черновик или зафиксировать отказ клиента")
 def refuse(app_id: int, body: CommentIn, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
     app = svc.client_refused(db, user, _get(db, app_id), body.comment)
     db.commit()

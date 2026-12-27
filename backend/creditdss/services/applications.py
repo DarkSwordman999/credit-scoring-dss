@@ -7,12 +7,12 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from .. import appsettings, audit
 from ..errors import Conflict, DomainError
-from ..models import (RECOMMENDATIONS, STATUSES, AbsData, Application, BkiRequest, Client, Consent, CreditReport,
+from ..models import (FINAL_STATUSES, RECOMMENDATIONS, STATUSES, AbsData, Application, BkiRequest, Client, Consent, CreditReport,
                       Decision, Employment, Loan, Notification, Product, ScoringResult, StopListEntry, User,
                       Verification)
 from . import integration, scoring_client
@@ -23,6 +23,13 @@ PASSPORT_NUMBER = re.compile(r"^\d{6}$")
 
 # ---------------------------------------------------------------- черновик и регистрация
 
+def lock_applications(db: Session) -> None:
+    # PostgreSQL: сериализуем короткое создание/переназначение черновика и номер документа.
+    # SQLite: изменяющие API используют BEGIN IMMEDIATE; частичный UNIQUE защищает и прямые записи.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(174932, 1)"))
+
+
 def next_number(db: Session) -> str:
     year = date.today().year
     prefix = f"КЗ-{year}-"
@@ -31,7 +38,7 @@ def next_number(db: Session) -> str:
     return f"{prefix}{n:06d}"
 
 
-def _client(db: Session, c: dict) -> Client:
+def _client(db: Session, c: dict, *, except_application_id: int | None = None) -> Client:
     series, number = str(c["passport_series"]).strip(), str(c["passport_number"]).strip()
     client = db.query(Client).filter_by(passport_series=series, passport_number=number).first()
     fields = {k: c[k] for k in ("last_name", "first_name", "middle_name", "birth_date", "passport_issued",
@@ -44,6 +51,12 @@ def _client(db: Session, c: dict) -> Client:
         db.add(client)
         db.flush()
     else:
+        q = db.query(Application).filter(Application.client_id == client.id,
+                                         Application.status.not_in(FINAL_STATUSES))
+        if except_application_id is not None:
+            q = q.filter(Application.id != except_application_id)
+        if q.first() is not None:
+            raise Conflict("У клиента уже есть незавершённая заявка. Откройте её вместо создания новой.")
         for k, v in fields.items():
             setattr(client, k, v)
     return client
@@ -57,6 +70,7 @@ def _check_draft_input(data: dict) -> None:
 
 
 def create_draft(db: Session, user: User, data: dict) -> Application:
+    lock_applications(db)
     _check_draft_input(data)
     client = _client(db, data["client"])
     emp = Employment(client_id=client.id, **data["employment"])
@@ -81,11 +95,14 @@ def _set_consents(db: Session, app: Application, consents: list[dict]) -> None:
 
 
 def update_draft(db: Session, user: User, app: Application, data: dict) -> Application:
+    lock_applications(db)
+    db.refresh(app, with_for_update=True)
     if app.status != "draft":
         raise Conflict("Изменять можно только черновик заявки")
     _check_draft_input(data)
-    client = _client(db, data["client"])
+    client = _client(db, data["client"], except_application_id=app.id)
     app.client_id = client.id
+    app.employment.client_id = client.id
     changes = audit.diff(app.employment, data["employment"])
     changes.update(audit.diff(app, data["application"]))
     _set_consents(db, app, data.get("consents") or [])
@@ -150,6 +167,7 @@ def validate_for_registration(db: Session, app: Application) -> list[str]:
 
 
 def register(db: Session, user: User, app: Application) -> Application:
+    db.refresh(app, with_for_update=True)
     if app.status != "draft":
         raise Conflict("Зарегистрировать можно только черновик")
     errors = validate_for_registration(db, app)
@@ -477,6 +495,7 @@ def return_to_review(db: Session, user: User, app: Application) -> Application:
 
 def issue(db: Session, user: User, app: Application) -> Loan:
     """Кредит выдан: заявка передаётся в АБС для оформления договора (ПР 3, интеграция с АБС)."""
+    db.refresh(app, with_for_update=True)
     if app.status != "approved":
         raise Conflict("Выдать можно только одобренную заявку")
     errors = required_application_details(app)
@@ -504,11 +523,14 @@ def issue(db: Session, user: User, app: Application) -> Loan:
 
 
 def client_refused(db: Session, user: User, app: Application, comment: str = "") -> Application:
-    if app.status != "approved":
-        raise Conflict("Отказ клиента фиксируется по одобренной заявке")
+    lock_applications(db)
+    db.refresh(app, with_for_update=True)
+    if app.status not in ("approved", "draft"):
+        raise Conflict("Закрыть по отказу можно черновик или одобренную заявку")
+    previous = app.status
     app.status = "client_refused"
     audit.log(db, user, "Отказ клиента от кредита", "application", app.number,
-              {"статус": ["approved", "client_refused"], "комментарий": [None, comment]})
+              {"статус": [previous, "client_refused"], "комментарий": [None, comment]})
     return app
 
 
