@@ -42,7 +42,7 @@ def score(db: Session, app_id: int) -> dict:
     try:
         r = httpx.post(url.rstrip("/") + "/score", json={"application_id": app_id},
                        headers={"X-Service-Key": get_settings().scoring_key},
-                       timeout=get_settings().scoring_timeout)
+                       timeout=get_settings().scoring_timeout, trust_env=False)
         r.raise_for_status()
         return r.json()
     except httpx.HTTPError as e:
