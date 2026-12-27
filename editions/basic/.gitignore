@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+~$*.docx
+.venv/
+tools/report_generator/plantuml.jar
+tools/report_generator/out_test/
+# приложение
+backend/data/
+backend/creditdss/static/
+backend/build/
+backend/dist/
+*.egg-info/
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+release/
+.env
+
+# базовая редакция
+app/creditdss.db
+app/wheels/
+app/secret.key
+tools/report_generator/.pngopt.json
+tools/report_generator/_out/

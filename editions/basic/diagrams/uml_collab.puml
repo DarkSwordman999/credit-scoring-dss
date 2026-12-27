@@ -1,0 +1,21 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 150
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam monochrome true
+left to right direction
+skinparam rectangle {
+ BorderColor black
+}
+rectangle ":ОбработчикНовойЗаявки" as C
+rectangle ":ОценкаЗаявки" as L
+rectangle ":СкоринговаяКарта" as S
+rectangle ":УсловияПоКлассам" as K
+rectangle ":Заявка" as AP
+C -- L : "1: evaluate(анкета, продукт) →\n7: ← оценка"
+L -- L : "2: pdn()\n3: stop_factor()\n5: pd_from_score(), risk_class()"
+L -- S : "4: score(анкета) →"
+L -- K : "6: условия(класс) →"
+C -- AP : "8: создать(анкета, оценка) →"
+@enduml
