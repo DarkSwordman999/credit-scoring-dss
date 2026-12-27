@@ -156,7 +156,7 @@ def create_app(root:Path,kind:str,key:str,settings=None,loader=None,signature=No
         if req.actual is not None:
             y=np.asarray(req.actual)
             if len(y)!=len(p) or not np.isin(y,[0,1]).all() or len(np.unique(y))!=2:raise HTTPException(422,"Aligned observed outcomes of both classes required")
-            results.update(quality=scores(y,p),ranking_curve=outcome_curve(y,p))
+            results.update(quality=scores(y,p),ranking_curve=outcome_curve(y,p),observed_events=int(y.sum()))
         return results
     return app
 def app():

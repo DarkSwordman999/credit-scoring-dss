@@ -1,0 +1,88 @@
+{
+  "canary_rows": 20,
+  "transitions": [
+    {
+      "revision": 1,
+      "utc": "2026-12-27T20:43:55.599732+00:00",
+      "action": "verified_rollback",
+      "from": "bki-sequence-blend-onnx-v2",
+      "to": "bki-sequence-xgb7-onnx-v2",
+      "probe": {
+        "rows": 20,
+        "latency_ms": 26.7,
+        "status": 200
+      }
+    },
+    {
+      "revision": 2,
+      "utc": "2026-12-27T20:43:55.740279+00:00",
+      "action": "verified_promote",
+      "from": "bki-sequence-xgb7-onnx-v2",
+      "to": "bki-sequence-blend-onnx-v2",
+      "probe": {
+        "rows": 20,
+        "latency_ms": 76.52,
+        "status": 200
+      }
+    }
+  ],
+  "actual_monitor": {
+    "window": "2026-12",
+    "version": "bki-sequence-blend-onnx-v2",
+    "utc": "2026-12-27T20:43:58.899679+00:00",
+    "domain": "credit-bki",
+    "evidence": {
+      "n": 1800,
+      "events": 61,
+      "prediction_psi": 0.0042438506146300365,
+      "quality": {
+        "auc": 0.7476126283241734,
+        "pr_auc": 0.122515118273734,
+        "brier": 0.031448592661157,
+        "log_loss": 0.13390075243114802,
+        "mean_pd": 0.034116372857027163,
+        "observed_default": 0.03388888888888889
+      }
+    },
+    "status": "alert",
+    "reasons": [
+      "auc_below_research_goal"
+    ],
+    "research_only": true,
+    "automatic_switch": false
+  },
+  "status": {
+    "active": "bki-sequence-blend-onnx-v2",
+    "revision": 2,
+    "windows": [
+      {
+        "window": "2026-12",
+        "version": "bki-sequence-blend-onnx-v2",
+        "utc": "2026-12-27T20:43:58.899679+00:00",
+        "domain": "credit-bki",
+        "evidence": {
+          "n": 1800,
+          "events": 61,
+          "prediction_psi": 0.0042438506146300365,
+          "quality": {
+            "auc": 0.7476126283241734,
+            "pr_auc": 0.122515118273734,
+            "brier": 0.031448592661157,
+            "log_loss": 0.13390075243114802,
+            "mean_pd": 0.034116372857027163,
+            "observed_default": 0.03388888888888889
+          }
+        },
+        "status": "alert",
+        "reasons": [
+          "auc_below_research_goal"
+        ],
+        "research_only": true,
+        "automatic_switch": false
+      }
+    ],
+    "manual_review_required": false,
+    "automatic_switch": false
+  },
+  "source": "ODS independently selected residue 6; operator-defined demo window, not real month"
+}
