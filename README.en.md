@@ -96,10 +96,10 @@ docker compose exec api creditdss demo
 The React and TypeScript client lives in [frontend](frontend/). The [backend](backend/) contains the Python API, business logic and tests. Run `pytest` from `backend` for unit and API tests. The browser tests use Playwright.
 
 - `main` is the full multi-user edition (releases tagged `v*`).
-- [coursework](../../tree/coursework) is the basic edition for a single credit officer (`basic-v*`).
+- The [basic releases](../../releases) provide the single-user edition for a credit officer (`basic-v*`).
 - [ml](../../tree/ml) explores machine learning separately from the expert scorecard in `main`.
 
-This software engineering project at Tula State University includes [course reports](reports/) and [diagrams](diagrams/) covering requirements, functional models, UML and project planning. The [Russian README](README.md) lists the individual reports.
+See the [design documentation](reports/README.md) for requirements, process models, UML and delivery planning. [Diagrams](diagrams/) are available separately.
 
 ## License
 
