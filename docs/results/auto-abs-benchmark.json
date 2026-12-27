@@ -1,0 +1,200 @@
+{
+  "description": "real SEC monthly auto-ABS snapshots from public filing mirror; complete-case observed 90+ DPD within first 12 months; not maximum daily DPD",
+  "source_selection": {
+    "2023_1": {
+      "raw_valid_rows": 1187880,
+      "unique_assets": 29697,
+      "first_payment_observed": 11898,
+      "full_monthly_coverage": 8777,
+      "usable": 8777,
+      "events": 479,
+      "first_issue": "2023-07-01",
+      "last_issue": "2023-09-01",
+      "files": 40,
+      "file_manifest_sha256": "44a2980ed8255c036b6cda2827845dbe1bedc55c13b5b0ec788e3f855b1f7b73"
+    },
+    "2024_1": {
+      "raw_valid_rows": 1112590,
+      "unique_assets": 30070,
+      "first_payment_observed": 4339,
+      "full_monthly_coverage": 3109,
+      "usable": 3109,
+      "events": 139,
+      "first_issue": "2023-11-01",
+      "last_issue": "2023-12-01",
+      "files": 37,
+      "file_manifest_sha256": "9eb9afe45567b2bfd349fa7c8416836673fb75829c16077e2fc086b5d4a763fa"
+    },
+    "2024_4": {
+      "raw_valid_rows": 1040612,
+      "unique_assets": 37360,
+      "first_payment_observed": 15209,
+      "full_monthly_coverage": 10957,
+      "usable": 10957,
+      "events": 413,
+      "first_issue": "2024-07-01",
+      "last_issue": "2024-09-01",
+      "files": 28,
+      "file_manifest_sha256": "f09d5af50939f003689b9fa50c5017c01ead78f3455966f3c49773111f8b7ec1"
+    },
+    "2025_3": {
+      "raw_valid_rows": 472122,
+      "unique_assets": 26229,
+      "first_payment_observed": 9283,
+      "full_monthly_coverage": 6977,
+      "usable": 6977,
+      "events": 295,
+      "first_issue": "2025-04-01",
+      "last_issue": "2025-06-01",
+      "files": 18,
+      "file_manifest_sha256": "6a1d9bde59660df3ced7f1b476039ff366dde0465dfdb32f8b8037c0a2b00c7b"
+    }
+  },
+  "duplicate_asset_ids_excluded": 0,
+  "fit": {
+    "n": 7046,
+    "events": 393
+  },
+  "validation": {
+    "n": 1731,
+    "events": 86
+  },
+  "final_train": {
+    "n": 8777,
+    "events": 479
+  },
+  "calibration": {
+    "n": 3109,
+    "events": 139
+  },
+  "untouched_test": {
+    "n": 6977,
+    "events": 295,
+    "from": "2025-04-01",
+    "to": "2025-06-01"
+  },
+  "intermediate_2024_4_not_used": "outcomes not mature by test origination; excluded from fitting/calibration",
+  "selected": "blend",
+  "blend_components": [
+    "mlp_adam",
+    "logistic"
+  ],
+  "models": {
+    "bureau_score_only": {
+      "validation": {
+        "auc": 0.5976779529228812,
+        "gini": 0.19535590584576235,
+        "ks": 0.16343394359228114,
+        "pr_auc": 0.07313097763324264,
+        "brier": 0.046987284771065715,
+        "log_loss": 0.19485851514863814,
+        "mean_pd": 0.0565557196443679,
+        "observed_default": 0.04968226458694396
+      },
+      "untouched_2025_test": {
+        "auc": 0.5894601738036415,
+        "gini": 0.17892034760728293,
+        "ks": 0.1650743966842365,
+        "pr_auc": 0.055491574505454236,
+        "brier": 0.040350328254651416,
+        "log_loss": 0.17328457625350185,
+        "mean_pd": 0.04401248360161679,
+        "observed_default": 0.04228178300128995
+      }
+    },
+    "logistic": {
+      "validation": {
+        "auc": 0.6358097123064961,
+        "gini": 0.27161942461299216,
+        "ks": 0.23142715770127942,
+        "pr_auc": 0.08329658702579676,
+        "brier": 0.04677258434419465,
+        "log_loss": 0.192373476427237,
+        "mean_pd": 0.05665809828446854,
+        "observed_default": 0.04968226458694396
+      },
+      "untouched_2025_test": {
+        "auc": 0.6002257519569397,
+        "gini": 0.20045150391387945,
+        "ks": 0.17462852388658623,
+        "pr_auc": 0.05793947884736058,
+        "brier": 0.04030056944355877,
+        "log_loss": 0.17244413607521955,
+        "mean_pd": 0.0417842992687677,
+        "observed_default": 0.04228178300128995
+      }
+    },
+    "hist_gradient": {
+      "validation": {
+        "auc": 0.6304940976885558,
+        "gini": 0.2609881953771116,
+        "ks": 0.27083480596592924,
+        "pr_auc": 0.08958276226450099,
+        "brier": 0.04721190439041909,
+        "log_loss": 0.1953538044502377,
+        "mean_pd": 0.057232708059418894,
+        "observed_default": 0.04968226458694396
+      },
+      "untouched_2025_test": {
+        "auc": 0.6148724881924117,
+        "gini": 0.22974497638482339,
+        "ks": 0.19452614917892241,
+        "pr_auc": 0.0570637618665448,
+        "brier": 0.040289741789705166,
+        "log_loss": 0.1719322126901018,
+        "mean_pd": 0.04114533980931818,
+        "observed_default": 0.04228178300128995
+      }
+    },
+    "mlp_adam": {
+      "validation": {
+        "auc": 0.6409274051035556,
+        "gini": 0.28185481020711123,
+        "ks": 0.24608044108291516,
+        "pr_auc": 0.07510021251276315,
+        "brier": 0.046866923114126144,
+        "log_loss": 0.19197742120225872,
+        "mean_pd": 0.055785311105080344,
+        "observed_default": 0.04968226458694396
+      },
+      "untouched_2025_test": {
+        "auc": 0.6256763680822245,
+        "gini": 0.251352736164449,
+        "ks": 0.2312009496801425,
+        "pr_auc": 0.058829153745505174,
+        "brier": 0.04022499303155933,
+        "log_loss": 0.1715753920256648,
+        "mean_pd": 0.03979197036392491,
+        "observed_default": 0.04228178300128995
+      }
+    },
+    "blend": {
+      "validation": {
+        "auc": 0.6448929101576306,
+        "gini": 0.28978582031526123,
+        "ks": 0.275259772389906,
+        "pr_auc": 0.08480683450442805,
+        "brier": 0.046725611971391384,
+        "log_loss": 0.19148428292970646,
+        "mean_pd": 0.056221704694774444,
+        "observed_default": 0.04968226458694396
+      },
+      "untouched_2025_test": {
+        "auc": 0.6213941832091274,
+        "gini": 0.24278836641825485,
+        "ks": 0.22002191569559504,
+        "pr_auc": 0.061604787455638056,
+        "brier": 0.04023104326231475,
+        "log_loss": 0.17143862350309913,
+        "mean_pd": 0.04002076256253959,
+        "observed_default": 0.04228178300128995
+      }
+    }
+  },
+  "limitations": [
+    "securitized auto loans, not unsecured bank applications",
+    "monthly snapshots only",
+    "complete-case selection excludes loans with missing early/terminal reports; prevalence not portfolio PD",
+    "research only"
+  ]
+}
