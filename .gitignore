@@ -11,3 +11,7 @@ artifacts/
 # Local approved real-data snapshots and pipeline work directories
 data/
 work/
+
+# Local deployment configuration and secret files
+deploy-ml/.env
+deploy-ml/secrets/

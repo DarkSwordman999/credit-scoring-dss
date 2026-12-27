@@ -1,0 +1,26 @@
+{
+  "version": "bki-extended-v1",
+  "domain": "credit-bki",
+  "metrics": {
+    "auc": 0.7363602244452578,
+    "gini": 0.4727204488905157,
+    "ks": 0.3626918656051106,
+    "pr_auc": 0.08350632606103386,
+    "brier": 0.029577285476318417,
+    "log_loss": 0.1283400613877529,
+    "mean_pd": 0.03537251614723477,
+    "observed_default": 0.031244444444444443
+  },
+  "research_usable": true,
+  "production_eligible": false,
+  "blockers": [
+    "source target not confirmed 90+/12 months",
+    "research only; no approval/decline",
+    "no causal/reject inference",
+    "AUC < required 0.75 or not evaluated",
+    "local 90+ DPD/12-month target validation missing",
+    "real funded/rejected data and legally reviewed fairness/decision controls missing",
+    "unresolved dependency advisories: lightgbm:CVE-2026-92786, pillow:CVE-2026-137940",
+    "operator-approved production release and real environment acceptance not available"
+  ]
+}
