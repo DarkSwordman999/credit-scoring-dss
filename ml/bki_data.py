@@ -3,7 +3,6 @@ import argparse,zipfile
 from pathlib import Path
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 FLAGS=["is_zero_loans5","is_zero_loans530","is_zero_loans3060","is_zero_loans6090","is_zero_loans90",
        "is_zero_util","is_zero_over2limit","is_zero_maxover2limit","pclose_flag","fclose_flag"]
@@ -53,7 +52,7 @@ EXTRA=["pre_since_confirmed","pre_pterm","pre_fterm","pre_till_pclose","pre_till
        "pre_loans_total_overdue","pre_loans_max_overdue_sum","pre_loans_credit_cost_rate",
        "pre_loans5","pre_loans530","pre_loans3060","pre_loans6090",
        "pre_over2limit","pre_maxover2limit","enc_loans_account_cur"]
-def aggregate_extended(frame):
+def aggregate_extended(frame,recent=False):
     if frame.duplicated(["id","rn"]).any():raise ValueError("Duplicate contract ordering")
     base=aggregate(frame)
     count=base["n_contracts"]
@@ -68,9 +67,19 @@ def aggregate_extended(frame):
         # One-hot of latest known contract, not ordinal interpretation of code values.
         hist=pd.get_dummies(latest[c].astype("Int64"),prefix=f"latest_{c}",dtype="float32")
         parts.append(hist)
+    if recent:
+        # Additional categorical counts among up to three most recently opened contracts.
+        # rn is ordering only, codes are not ordinal amounts or durations.
+        r=frame.sort_values(["id","rn"],ascending=[True,False]).groupby("id",sort=False).head(3)
+        for c in CODES+EXTRA+FLAGS+PAY[:3]:
+            h=pd.crosstab(r.id,r[c]).astype("float32")
+            h.columns=[f"recent3_{c}_code_{int(k)}" for k in h.columns]
+            parts.append(h)
     return pd.concat(parts,axis=1).astype("float32")
 
-def build(directory,step=10,remainder=0,extended=False):
+def build(directory,step=10,remainder=0,extended=False,recent=False):
+    import pyarrow.parquet as pq
+    if recent and not extended:raise ValueError("recent requires extended schema")
     if step<1 or not 0<=remainder<step:raise ValueError("invalid sampling step/remainder")
     target=pd.read_csv(directory/"train_target.csv")
     if target.id.duplicated().any() or not target.flag.isin([0,1]).all():raise ValueError("Invalid labelled source")
@@ -81,21 +90,58 @@ def build(directory,step=10,remainder=0,extended=False):
         # Read each real partition and keep a fixed, outcome-independent ID sample.
         d=f.read(columns=COLUMNS+EXTRA if extended else COLUMNS).to_pandas()
         d=d[d.id%step==remainder];products+=len(d)
-        frames.append(aggregate_extended(d) if extended else aggregate(d));print(path.name,len(d),len(frames[-1]),flush=True)
+        frames.append(aggregate_extended(d,recent=recent) if extended else aggregate(d));print(path.name,len(d),len(frames[-1]),flush=True)
     if not frames:raise ValueError("No BKI partitions")
     x=pd.concat(frames,axis=0).sort_index()
     if x.index.duplicated().any():raise ValueError("An application crossed archive partitions; merge histories before aggregation")
     if set(x.index)!=set(selected.index):raise ValueError("Incomplete history or unmatched label")
     x=x.fillna(0).join(selected[["flag"]])
     return x,{"all_labelled_applications":len(target),"sampled_applications":len(x),"sampled_credit_products":products,
-              "features":len(x.columns)-1,"selection":f"id % {step} == {remainder}","step":step,"remainder":remainder,"extended":extended}
+              "features":len(x.columns)-1,"selection":f"id % {step} == {remainder}","step":step,"remainder":remainder,"extended":extended,"recent":recent}
+
+def build_streamed(directory,output,spool,step,remainder,extended=True,recent=False):
+    """Disk-backed feature generation; never concatenates all wide partitions in RAM."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from pathlib import Path
+    if step<1 or not 0<=remainder<step or (recent and not extended):
+        raise ValueError("Invalid sample/configuration")
+    target=pd.read_csv(directory/"train_target.csv")
+    if target.id.duplicated().any() or not target.flag.isin([0,1]).all():raise ValueError("Invalid target")
+    selected=target[target.id%step==remainder].set_index("id")
+    spool.mkdir(parents=True,exist_ok=False);columns=set();paths=[];seen=set();products=0
+    for p in sorted(directory.glob("train_data_*.pq")):
+        d=pq.read_table(p,columns=COLUMNS+EXTRA if extended else COLUMNS).to_pandas()
+        d=d[d.id%step==remainder];products+=len(d)
+        x=aggregate_extended(d,recent=recent) if extended else aggregate(d)
+        ids=set(x.index)
+        if seen&ids:raise ValueError("An application crossed archive partitions")
+        seen.update(ids);columns.update(x.columns)
+        f=spool/(p.stem+".parquet");x.to_parquet(f);paths.append(f)
+        print(p.name,len(d),len(x),len(x.columns),flush=True)
+        del d,x
+    if seen!=set(selected.index):raise ValueError("Incomplete history or unmatched label")
+    cols=sorted(columns);writer=None
+    try:
+        for path in paths:
+            x=pd.read_parquet(path).reindex(columns=cols).fillna(0).astype("float32")
+            x=x.join(selected[["flag"]])
+            arrow=pa.Table.from_pandas(x,preserve_index=True)
+            if writer is None:writer=pq.ParquetWriter(output,arrow.schema,compression="zstd")
+            writer.write_table(arrow);del x,arrow
+    finally:
+        if writer is not None:writer.close()
+    return {"all_labelled_applications":len(target),"sampled_applications":len(seen),"sampled_credit_products":products,
+            "features":len(cols),"selection":f"id % {step} == {remainder}","step":step,"remainder":remainder,"extended":extended,"recent":recent,"streamed":True}
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--archive",type=Path,required=True);ap.add_argument("--work-dir",type=Path,required=True)
     ap.add_argument("--output",type=Path,required=True);ap.add_argument("--step",type=int,default=10)
-    ap.add_argument("--remainder",type=int,default=0);ap.add_argument("--extended",action="store_true")
+    ap.add_argument("--remainder",type=int,default=0);ap.add_argument("--extended",action="store_true");ap.add_argument("--recent",action="store_true");ap.add_argument("--spool",type=Path)
     a=ap.parse_args();extract_archive(a.archive,a.work_dir)
-    x,meta=build(a.work_dir,a.step,a.remainder,a.extended);x.to_parquet(a.output)
+    if a.spool:meta=build_streamed(a.work_dir,a.output,a.spool,a.step,a.remainder,a.extended,a.recent)
+    else:
+        x,meta=build(a.work_dir,a.step,a.remainder,a.extended,a.recent);x.to_parquet(a.output)
     import json
     a.output.with_suffix(".json").write_text(json.dumps(meta,indent=2),encoding="utf-8");print(meta,flush=True)
 if __name__=="__main__":main()
