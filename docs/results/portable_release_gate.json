@@ -1,0 +1,25 @@
+{
+  "version": "bki-extended-onnx-v1",
+  "domain": "credit-bki",
+  "metrics": {
+    "auc": 0.7363604528557214,
+    "gini": 0.47272090571144276,
+    "ks": 0.3626918656051106,
+    "pr_auc": 0.08350626624176981,
+    "brier": 0.029577285245999615,
+    "log_loss": 0.12834005900817164,
+    "mean_pd": 0.03537249810298867,
+    "observed_default": 0.031244444444444443
+  },
+  "research_usable": true,
+  "production_eligible": false,
+  "blockers": [
+    "source target not confirmed 90+/12 months",
+    "research only; no approval/decline",
+    "no causal/reject inference",
+    "AUC < required 0.75 or not evaluated",
+    "local 90+ DPD/12-month target validation missing",
+    "real funded/rejected data and legally reviewed fairness/decision controls missing",
+    "operator-approved production release and real environment acceptance not available"
+  ]
+}
