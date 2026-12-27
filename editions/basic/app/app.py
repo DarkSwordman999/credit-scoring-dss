@@ -131,6 +131,8 @@ def new_application():
             flash(e)
         return render_template("new.html", products=products, form=f)
 
+    # SQLite — единая транзакция чтения и записи, даже при двух одновременных запросах.
+    conn.execute("BEGIN IMMEDIATE")
     # клиент: новый или уже известный по паспорту
     client = conn.execute("SELECT * FROM clients WHERE passport = ?", (passport,)).fetchone()
     if client is None:
@@ -141,6 +143,11 @@ def new_application():
         client_id = cur.lastrowid
     else:
         client_id = client["id"]
+        if conn.execute("SELECT id FROM applications WHERE client_id = ? AND status = 'review'",
+                        (client_id,)).fetchone():
+            conn.rollback()
+            flash("У клиента уже есть заявка на рассмотрении")
+            return render_template("new.html", products=products, form=f), 409
 
     anketa = {"age": logic.age(birth.isoformat(), date.today()), "term": term, "amount": amount,
               "income": income, "experience": experience, "payments": payments, **extra}
@@ -162,6 +169,8 @@ def new_application():
 @login_required
 def card(app_id):
     conn = db.get_db()
+    if request.method == "POST":
+        conn.execute("BEGIN IMMEDIATE")
     a = conn.execute(
         "SELECT a.*, c.last_name, c.first_name, c.middle_name, c.birth_date, c.passport, c.phone, "
         "p.name AS product, p.rate FROM applications a JOIN clients c ON c.id = a.client_id "

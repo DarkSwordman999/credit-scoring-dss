@@ -59,3 +59,6 @@ CREATE TABLE IF NOT EXISTS applications (
     comment           TEXT NOT NULL DEFAULT '',
     decided_at        TEXT
 );
+
+-- Одновременно только одна заявка на рассмотрении для заёмщика.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_basic_active_client ON applications(client_id) WHERE status = 'review';
