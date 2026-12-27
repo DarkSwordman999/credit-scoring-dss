@@ -68,7 +68,7 @@ def shapley(artifact,row,permutations=16):
         st=ref[c];base[c]=st["median"] if st["kind"]=="numeric" else st["mode"]
     rng=np.random.default_rng(42)
     orders=list(itertools.permutations(cols)) if len(cols)<=4 else [list(rng.permutation(cols)) for _ in range(permutations)]
-    states=[] 
+    states=[]
     for order in orders:
         cur=base.copy();states.append(cur.copy())
         for c in order:cur[c]=original[c];states.append(cur.copy())

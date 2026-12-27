@@ -87,3 +87,6 @@ tools/       генератор отчётов (python-docx + MS Word) — ис�
 ## Технологии (план)
 
 Python 3.12 · pandas · scikit-learn · CatBoost / LightGBM · SHAP · MLflow · FastAPI · PostgreSQL · React · Docker
+
+## Жизненный цикл ML и интеграция
+[Настройка, реестр, API, SHAP, мониторинг и оценка исходов](docs/ML_LIFECYCLE.md). На новой независимой ODS выборке расширенная модель достигла AUC 0,73636 против 0,71609 замороженного предыдущего CatBoost на тех же заявках. Исследовательский контур, не подтверждённая PD 90+/12м.
