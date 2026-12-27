@@ -1,0 +1,28 @@
+{
+  "requests": 40,
+  "concurrency": 4,
+  "successful": 40,
+  "statuses": {
+    "200": 40
+  },
+  "warmup_model_version": "bki-extended-onnx-v1",
+  "payload_bytes": 145023,
+  "elapsed_seconds": 0.6625873070001944,
+  "requests_per_second": 60.36940276006263,
+  "success_latency_ms_p50": 63.10059950010327,
+  "success_latency_ms_p95": 100.17340919989691,
+  "note": "Short local research benchmark on an explicitly supplied real request; no business or production SLO claim",
+  "actual_http_server": true,
+  "hash_locked_environment": true,
+  "authenticated_metrics": true,
+  "unauthenticated_denied": true,
+  "explanation_available": true,
+  "training_libraries_absent": [
+    "lightgbm",
+    "catboost",
+    "PIL",
+    "joblib",
+    "sklearn"
+  ],
+  "omp_threads": 2
+}

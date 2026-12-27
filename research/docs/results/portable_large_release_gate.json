@@ -1,0 +1,25 @@
+{
+  "version": "bki-large-xgb-onnx-v1",
+  "domain": "credit-bki",
+  "metrics": {
+    "auc": 0.7403764320790733,
+    "gini": 0.48075286415814666,
+    "ks": 0.35839907881022526,
+    "pr_auc": 0.09552501408311584,
+    "brier": 0.03049914890767857,
+    "log_loss": 0.1311096674525338,
+    "mean_pd": 0.03344764717255453,
+    "observed_default": 0.03253333333333333
+  },
+  "research_usable": true,
+  "production_eligible": false,
+  "blockers": [
+    "source target not confirmed 90+/12 months",
+    "research only",
+    "known funded/labelled conditional evaluation",
+    "AUC < required 0.75 or not evaluated",
+    "local 90+ DPD/12-month target validation missing",
+    "real funded/rejected data and legally reviewed fairness/decision controls missing",
+    "operator-approved production release and real environment acceptance not available"
+  ]
+}

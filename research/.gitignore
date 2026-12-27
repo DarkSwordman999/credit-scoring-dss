@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+~$*.docx
+.venv/
+tools/report_generator/plantuml.jar
+tools/report_generator/out_test/
+
+# Local training artifacts and input CSV files
+artifacts/
+
+# Local approved real-data snapshots and pipeline work directories
+data/
+work/
+
+# Local deployment configuration and secret files
+deploy-ml/.env
+deploy-ml/secrets/

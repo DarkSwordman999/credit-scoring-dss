@@ -1,0 +1,3581 @@
+{
+  "domain": "bki",
+  "source_hash": "fc5343e8ef143b9ca393458b646f9177f4254eb9fba367c6c037642003556ed6",
+  "selected": "lgb_leaves15",
+  "selection": "mean fold logloss before final holdout",
+  "folds": [
+    {
+      "train": {
+        "n": 60000,
+        "events": 2066,
+        "first": "3",
+        "last": "1199983"
+      },
+      "validation": {
+        "n": 15000,
+        "events": 545,
+        "first": "1200003",
+        "last": "1499983"
+      }
+    },
+    {
+      "train": {
+        "n": 75000,
+        "events": 2611,
+        "first": "3",
+        "last": "1499983"
+      },
+      "validation": {
+        "n": 15000,
+        "events": 590,
+        "first": "1500003",
+        "last": "1799983"
+      }
+    },
+    {
+      "train": {
+        "n": 90000,
+        "events": 3201,
+        "first": "3",
+        "last": "1799983"
+      },
+      "validation": {
+        "n": 22500,
+        "events": 898,
+        "first": "1800003",
+        "last": "2249983"
+      }
+    }
+  ],
+  "final_train": {
+    "n": 112500,
+    "events": 4099,
+    "first": "3",
+    "last": "2249983"
+  },
+  "calibration": {
+    "n": 15000,
+    "events": 541,
+    "first": "2250003",
+    "last": "2549983"
+  },
+  "test": {
+    "n": 22500,
+    "events": 703,
+    "first": "2550003",
+    "last": "2999983"
+  },
+  "candidate_results": {
+    "logistic": {
+      "folds": [
+        {
+          "auc": 0.7202616789212964,
+          "gini": 0.4405233578425929,
+          "ks": 0.34393927373468436,
+          "pr_auc": 0.11325552002623156,
+          "brier": 0.03447264955929233,
+          "log_loss": 0.15525394710017845,
+          "mean_pd": 0.03495508345861034,
+          "observed_default": 0.036333333333333336
+        },
+        {
+          "auc": 0.7058927416224609,
+          "gini": 0.4117854832449217,
+          "ks": 0.32124583916536303,
+          "pr_auc": 0.10245530209347525,
+          "brier": 0.03715040283097116,
+          "log_loss": 0.16054021688538642,
+          "mean_pd": 0.03139212722741472,
+          "observed_default": 0.03933333333333333
+        },
+        {
+          "auc": 0.7323726675889328,
+          "gini": 0.46474533517786565,
+          "ks": 0.3512108814472965,
+          "pr_auc": 0.1070566510087575,
+          "brier": 0.037657283451159686,
+          "log_loss": 0.15874965221011136,
+          "mean_pd": 0.03350043438071284,
+          "observed_default": 0.03991111111111111
+        }
+      ],
+      "mean_logloss": 0.1581812720652254,
+      "mean_auc": 0.7195090293775633
+    },
+    "cat_d5": {
+      "folds": [
+        {
+          "auc": 0.7434559642547736,
+          "gini": 0.4869119285095471,
+          "ks": 0.37082118183924173,
+          "pr_auc": 0.11854908626655485,
+          "brier": 0.03370843573823023,
+          "log_loss": 0.14184697713392955,
+          "mean_pd": 0.03431621985487689,
+          "observed_default": 0.036333333333333336
+        },
+        {
+          "auc": 0.7218710523530035,
+          "gini": 0.44374210470600706,
+          "ks": 0.3211246897752267,
+          "pr_auc": 0.10213537957755509,
+          "brier": 0.036786691160456055,
+          "log_loss": 0.15446697998045175,
+          "mean_pd": 0.03195486637971183,
+          "observed_default": 0.03933333333333333
+        },
+        {
+          "auc": 0.7418380433305586,
+          "gini": 0.48367608666111717,
+          "ks": 0.3545848369644896,
+          "pr_auc": 0.10813980990635726,
+          "brier": 0.03716741948527,
+          "log_loss": 0.1543017470466759,
+          "mean_pd": 0.033449437544474464,
+          "observed_default": 0.03991111111111111
+        }
+      ],
+      "mean_logloss": 0.1502052347203524,
+      "mean_auc": 0.7357216866461119
+    },
+    "cat_d7": {
+      "folds": [
+        {
+          "auc": 0.7420010218361951,
+          "gini": 0.4840020436723902,
+          "ks": 0.382948029157239,
+          "pr_auc": 0.11548646196032235,
+          "brier": 0.0337271601261561,
+          "log_loss": 0.14213433213305285,
+          "mean_pd": 0.033711868685665856,
+          "observed_default": 0.036333333333333336
+        },
+        {
+          "auc": 0.7254107317187923,
+          "gini": 0.45082146343758467,
+          "ks": 0.322580834872205,
+          "pr_auc": 0.10603705398315552,
+          "brier": 0.03672101595408697,
+          "log_loss": 0.15399865632298732,
+          "mean_pd": 0.031470010930328696,
+          "observed_default": 0.03933333333333333
+        },
+        {
+          "auc": 0.7437636981562995,
+          "gini": 0.487527396312599,
+          "ks": 0.353651676647114,
+          "pr_auc": 0.10980193562128258,
+          "brier": 0.0371204709466957,
+          "log_loss": 0.1539271626164694,
+          "mean_pd": 0.032763241958060504,
+          "observed_default": 0.03991111111111111
+        }
+      ],
+      "mean_logloss": 0.1500200503575032,
+      "mean_auc": 0.7370584839037623
+    },
+    "lgb_leaves15": {
+      "folds": [
+        {
+          "auc": 0.7462828328345799,
+          "gini": 0.4925656656691597,
+          "ks": 0.3721083146366928,
+          "pr_auc": 0.12185581922703631,
+          "brier": 0.03357339806118508,
+          "log_loss": 0.14123372759705896,
+          "mean_pd": 0.033671230060247206,
+          "observed_default": 0.036333333333333336
+        },
+        {
+          "auc": 0.7283397828720639,
+          "gini": 0.4566795657441278,
+          "ks": 0.3361142803373364,
+          "pr_auc": 0.11004115830067722,
+          "brier": 0.03662713879375927,
+          "log_loss": 0.15366682511362506,
+          "mean_pd": 0.03141628299083049,
+          "observed_default": 0.03933333333333333
+        },
+        {
+          "auc": 0.7487100355097863,
+          "gini": 0.49742007101957264,
+          "ks": 0.3632009244380367,
+          "pr_auc": 0.112151609062338,
+          "brier": 0.037031980369693976,
+          "log_loss": 0.15312385583704166,
+          "mean_pd": 0.03301601126274218,
+          "observed_default": 0.03991111111111111
+        }
+      ],
+      "mean_logloss": 0.14934146951590857,
+      "mean_auc": 0.7411108837388101
+    }
+  },
+  "test_results": {
+    "lgb_leaves15": {
+      "auc": 0.7363602244452578,
+      "gini": 0.4727204488905157,
+      "ks": 0.3626918656051106,
+      "pr_auc": 0.08350632606103386,
+      "brier": 0.029577285476318417,
+      "log_loss": 0.1283400613877529,
+      "mean_pd": 0.03537251614723477,
+      "observed_default": 0.031244444444444443
+    },
+    "logistic": {
+      "auc": 0.6820189279182911,
+      "gini": 0.3640378558365822,
+      "ks": 0.29472950686637744,
+      "pr_auc": 0.0735777505292778,
+      "brier": 0.029965649660237653,
+      "log_loss": 0.13617553434121762,
+      "mean_pd": 0.03499021933743785,
+      "observed_default": 0.031244444444444443
+    }
+  },
+  "constant_test": {
+    "auc": 0.5,
+    "gini": 0.0,
+    "ks": 0.0,
+    "pr_auc": 0.031244444444444443,
+    "brier": 0.03029148296296297,
+    "log_loss": 0.13939154749629626,
+    "mean_pd": 0.036066666666666664,
+    "observed_default": 0.031244444444444443
+  },
+  "ranking_curve": [
+    {
+      "acceptance_fraction": 0.5,
+      "accepted": 11250,
+      "observed_default_events": 132,
+      "observed_default_rate": 0.011733333333333333,
+      "reject_default_events": 571,
+      "random_expected_events": 351.5
+    },
+    {
+      "acceptance_fraction": 0.6999555555555556,
+      "accepted": 15749,
+      "observed_default_events": 247,
+      "observed_default_rate": 0.01568353546256905,
+      "reject_default_events": 456,
+      "random_expected_events": 492.0687555555555
+    },
+    {
+      "acceptance_fraction": 0.9,
+      "accepted": 20250,
+      "observed_default_events": 488,
+      "observed_default_rate": 0.024098765432098764,
+      "reject_default_events": 215,
+      "random_expected_events": 632.6999999999999
+    },
+    {
+      "acceptance_fraction": 1.0,
+      "accepted": 22500,
+      "observed_default_events": 703,
+      "observed_default_rate": 0.031244444444444443,
+      "reject_default_events": 0,
+      "random_expected_events": 703.0
+    }
+  ],
+  "drift": {
+    "n_contracts": {
+      "psi": 0.02380782370989159,
+      "level": "stable"
+    },
+    "is_zero_loans5_yes": {
+      "psi": 0.02666178428724951,
+      "level": "stable"
+    },
+    "is_zero_loans5_share": {
+      "psi": 0.0073119795893209424,
+      "level": "stable"
+    },
+    "is_zero_loans530_yes": {
+      "psi": 0.020031518176263717,
+      "level": "stable"
+    },
+    "is_zero_loans530_share": {
+      "psi": 0.00584147158460907,
+      "level": "stable"
+    },
+    "is_zero_loans3060_yes": {
+      "psi": 0.022024745290328773,
+      "level": "stable"
+    },
+    "is_zero_loans3060_share": {
+      "psi": 0.007253537263120504,
+      "level": "stable"
+    },
+    "is_zero_loans6090_yes": {
+      "psi": 0.022032870225720633,
+      "level": "stable"
+    },
+    "is_zero_loans6090_share": {
+      "psi": 0.007981353697407023,
+      "level": "stable"
+    },
+    "is_zero_loans90_yes": {
+      "psi": 0.022207168921129547,
+      "level": "stable"
+    },
+    "is_zero_loans90_share": {
+      "psi": 0.0062775390858237304,
+      "level": "stable"
+    },
+    "is_zero_util_yes": {
+      "psi": 0.015386828769909516,
+      "level": "stable"
+    },
+    "is_zero_util_share": {
+      "psi": 0.010514275389845168,
+      "level": "stable"
+    },
+    "is_zero_over2limit_yes": {
+      "psi": 0.0186534628532568,
+      "level": "stable"
+    },
+    "is_zero_over2limit_share": {
+      "psi": 0.03096719714213871,
+      "level": "stable"
+    },
+    "is_zero_maxover2limit_yes": {
+      "psi": 0.023325649740127647,
+      "level": "stable"
+    },
+    "is_zero_maxover2limit_share": {
+      "psi": 0.0093658524853487,
+      "level": "stable"
+    },
+    "pclose_flag_yes": {
+      "psi": 0.017565204845276065,
+      "level": "stable"
+    },
+    "pclose_flag_share": {
+      "psi": 0.014551351935049415,
+      "level": "stable"
+    },
+    "fclose_flag_yes": {
+      "psi": 0.0032040419020920967,
+      "level": "stable"
+    },
+    "fclose_flag_share": {
+      "psi": 0.013264280963620907,
+      "level": "stable"
+    },
+    "pre_since_opened_code_0": {
+      "psi": 0.0005330706086593893,
+      "level": "stable"
+    },
+    "pre_since_opened_code_1": {
+      "psi": 0.0030151004366665898,
+      "level": "stable"
+    },
+    "pre_since_opened_code_2": {
+      "psi": 0.01827619576120167,
+      "level": "stable"
+    },
+    "pre_since_opened_code_3": {
+      "psi": 0.012064173348503553,
+      "level": "stable"
+    },
+    "pre_since_opened_code_4": {
+      "psi": 0.005042919278752342,
+      "level": "stable"
+    },
+    "pre_since_opened_code_5": {
+      "psi": 0.00564722940861928,
+      "level": "stable"
+    },
+    "pre_since_opened_code_6": {
+      "psi": 0.06458206169404077,
+      "level": "stable"
+    },
+    "pre_since_opened_code_7": {
+      "psi": 0.0006865496865075796,
+      "level": "stable"
+    },
+    "pre_since_opened_code_8": {
+      "psi": 0.001843038738234126,
+      "level": "stable"
+    },
+    "pre_since_opened_code_9": {
+      "psi": 0.0010503001722896059,
+      "level": "stable"
+    },
+    "pre_since_opened_code_10": {
+      "psi": 0.007460563950327017,
+      "level": "stable"
+    },
+    "pre_since_opened_code_11": {
+      "psi": 0.017082085552980804,
+      "level": "stable"
+    },
+    "pre_since_opened_code_12": {
+      "psi": 0.0012700879152625025,
+      "level": "stable"
+    },
+    "pre_since_opened_code_13": {
+      "psi": 0.009656160521166562,
+      "level": "stable"
+    },
+    "pre_since_opened_code_14": {
+      "psi": 0.022920054584732622,
+      "level": "stable"
+    },
+    "pre_since_opened_code_15": {
+      "psi": 0.03603966210943197,
+      "level": "stable"
+    },
+    "pre_since_opened_code_16": {
+      "psi": 0.06596213507118218,
+      "level": "stable"
+    },
+    "pre_since_opened_code_17": {
+      "psi": 0.0173884669695589,
+      "level": "stable"
+    },
+    "pre_since_opened_code_18": {
+      "psi": 0.0043062139382371795,
+      "level": "stable"
+    },
+    "pre_since_opened_code_19": {
+      "psi": 0.0002926826865588193,
+      "level": "stable"
+    },
+    "pre_loans90_code_8": {
+      "psi": 0.02361672607083264,
+      "level": "stable"
+    },
+    "pre_loans90_code_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans90_code_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans90_code_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_1": {
+      "psi": 0.0009199924641302115,
+      "level": "stable"
+    },
+    "pre_util_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_3": {
+      "psi": 0.002560273140189546,
+      "level": "stable"
+    },
+    "pre_util_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_6": {
+      "psi": 0.0007601365069938883,
+      "level": "stable"
+    },
+    "pre_util_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_9": {
+      "psi": 0.03869347248091741,
+      "level": "stable"
+    },
+    "pre_util_code_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_11": {
+      "psi": 0.0016159145490672003,
+      "level": "stable"
+    },
+    "pre_util_code_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_15": {
+      "psi": 0.0017689727509356083,
+      "level": "stable"
+    },
+    "pre_util_code_16": {
+      "psi": 0.01540406671543751,
+      "level": "stable"
+    },
+    "pre_util_code_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_util_code_18": {
+      "psi": 0.0010505225711893587,
+      "level": "stable"
+    },
+    "pre_util_code_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_2": {
+      "psi": 0.021923911758568792,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_3": {
+      "psi": 0.017632491096376032,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_status_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_0": {
+      "psi": 0.017266787159017968,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_1": {
+      "psi": 0.4124377071451914,
+      "level": "high"
+    },
+    "enc_loans_credit_type_code_2": {
+      "psi": 0.00015905865985821669,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_3": {
+      "psi": 0.024909341900886835,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_4": {
+      "psi": 0.017569272120161506,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_5": {
+      "psi": 0.008205648609199956,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_1": {
+      "psi": 0.022119774439131025,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_holder_type_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pay_recent6_code_0": {
+      "psi": 0.011062401946021967,
+      "level": "stable"
+    },
+    "pay_recent6_code_1": {
+      "psi": 0.0037674016575314434,
+      "level": "stable"
+    },
+    "pay_recent6_code_2": {
+      "psi": 0.0002014102830902337,
+      "level": "stable"
+    },
+    "pay_recent6_code_3": {
+      "psi": 0.008008790730130048,
+      "level": "stable"
+    },
+    "pay_history25_code_0": {
+      "psi": 0.0199151644093254,
+      "level": "stable"
+    },
+    "pay_history25_code_1": {
+      "psi": 0.011543205110967814,
+      "level": "stable"
+    },
+    "pay_history25_code_2": {
+      "psi": 0.0037736893394831827,
+      "level": "stable"
+    },
+    "pay_history25_code_3": {
+      "psi": 0.017764253850173516,
+      "level": "stable"
+    },
+    "pay_history25_code_4": {
+      "psi": 0.019331358090822974,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_0": {
+      "psi": 0.0023275027527974437,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_1": {
+      "psi": 0.0019986792815517495,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_2": {
+      "psi": 0.003989097968192012,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_3": {
+      "psi": 7.68966316623648e-05,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_4": {
+      "psi": 0.004118687319979458,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_5": {
+      "psi": 0.0016192133897489683,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_6": {
+      "psi": 0.0044019596358301286,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_7": {
+      "psi": 0.013161110457066421,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_8": {
+      "psi": 0.0012848870027805926,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_9": {
+      "psi": 0.007070489151719085,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_10": {
+      "psi": 0.01757052022862252,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_11": {
+      "psi": 0.00390243580074449,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_12": {
+      "psi": 0.004242806035414891,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_13": {
+      "psi": 0.02753537990054923,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_14": {
+      "psi": 0.0003549405603429694,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_16": {
+      "psi": 0.005769137642755367,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_17": {
+      "psi": 0.18002785405699703,
+      "level": "warning"
+    },
+    "pre_since_confirmed_code_0_share": {
+      "psi": 0.008682975228814171,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_1_share": {
+      "psi": 0.00891176570891625,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_2_share": {
+      "psi": 0.0065444989309106855,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_3_share": {
+      "psi": 0.0027264683012610557,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_4_share": {
+      "psi": 0.0007846801979030552,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_5_share": {
+      "psi": 0.005361164452279363,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_6_share": {
+      "psi": 0.004509804332498854,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_7_share": {
+      "psi": 0.010737849599594571,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_8_share": {
+      "psi": 0.0002895287492912412,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_9_share": {
+      "psi": 0.007863053781660348,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_10_share": {
+      "psi": 0.014237093076072627,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_11_share": {
+      "psi": 0.00215580533136909,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_12_share": {
+      "psi": 0.0026726371780945463,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_13_share": {
+      "psi": 0.04541519758095179,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_14_share": {
+      "psi": 0.007926627855873515,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_15_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_16_share": {
+      "psi": 0.0009045344096537142,
+      "level": "stable"
+    },
+    "pre_since_confirmed_code_17_share": {
+      "psi": 0.19734616542664332,
+      "level": "warning"
+    },
+    "pre_pterm_code_0": {
+      "psi": 0.006505527479751051,
+      "level": "stable"
+    },
+    "pre_pterm_code_1": {
+      "psi": 0.005517819496712854,
+      "level": "stable"
+    },
+    "pre_pterm_code_2": {
+      "psi": 0.0008274699549938384,
+      "level": "stable"
+    },
+    "pre_pterm_code_3": {
+      "psi": 0.00019013072004813835,
+      "level": "stable"
+    },
+    "pre_pterm_code_4": {
+      "psi": 0.018012810007375868,
+      "level": "stable"
+    },
+    "pre_pterm_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_pterm_code_6": {
+      "psi": 0.023286397737191752,
+      "level": "stable"
+    },
+    "pre_pterm_code_7": {
+      "psi": 0.00023545110372680337,
+      "level": "stable"
+    },
+    "pre_pterm_code_8": {
+      "psi": 0.00029229425766488126,
+      "level": "stable"
+    },
+    "pre_pterm_code_9": {
+      "psi": 0.002572051308437464,
+      "level": "stable"
+    },
+    "pre_pterm_code_10": {
+      "psi": 0.0019713090875459693,
+      "level": "stable"
+    },
+    "pre_pterm_code_11": {
+      "psi": 0.006912185295393823,
+      "level": "stable"
+    },
+    "pre_pterm_code_12": {
+      "psi": 0.0029959422127491717,
+      "level": "stable"
+    },
+    "pre_pterm_code_13": {
+      "psi": 8.073542597455022e-05,
+      "level": "stable"
+    },
+    "pre_pterm_code_14": {
+      "psi": 0.020641189118949972,
+      "level": "stable"
+    },
+    "pre_pterm_code_15": {
+      "psi": 0.0010081116394990374,
+      "level": "stable"
+    },
+    "pre_pterm_code_16": {
+      "psi": 0.006144326647885997,
+      "level": "stable"
+    },
+    "pre_pterm_code_17": {
+      "psi": 0.003608864324437304,
+      "level": "stable"
+    },
+    "pre_pterm_code_0_share": {
+      "psi": 0.007368884766510573,
+      "level": "stable"
+    },
+    "pre_pterm_code_1_share": {
+      "psi": 0.004109641671889789,
+      "level": "stable"
+    },
+    "pre_pterm_code_2_share": {
+      "psi": 0.003610028071211728,
+      "level": "stable"
+    },
+    "pre_pterm_code_3_share": {
+      "psi": 0.0004757773005752005,
+      "level": "stable"
+    },
+    "pre_pterm_code_4_share": {
+      "psi": 0.013500714969880253,
+      "level": "stable"
+    },
+    "pre_pterm_code_5_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_pterm_code_6_share": {
+      "psi": 0.02410667628415299,
+      "level": "stable"
+    },
+    "pre_pterm_code_7_share": {
+      "psi": 0.005243126812274205,
+      "level": "stable"
+    },
+    "pre_pterm_code_8_share": {
+      "psi": 0.0036033502021615344,
+      "level": "stable"
+    },
+    "pre_pterm_code_9_share": {
+      "psi": 0.0036352770300673433,
+      "level": "stable"
+    },
+    "pre_pterm_code_10_share": {
+      "psi": 0.0017817962489943453,
+      "level": "stable"
+    },
+    "pre_pterm_code_11_share": {
+      "psi": 0.006726532044355382,
+      "level": "stable"
+    },
+    "pre_pterm_code_12_share": {
+      "psi": 0.0007739686920845844,
+      "level": "stable"
+    },
+    "pre_pterm_code_13_share": {
+      "psi": 0.0033507721218841422,
+      "level": "stable"
+    },
+    "pre_pterm_code_14_share": {
+      "psi": 0.01617774188823899,
+      "level": "stable"
+    },
+    "pre_pterm_code_15_share": {
+      "psi": 0.010665433186658085,
+      "level": "stable"
+    },
+    "pre_pterm_code_16_share": {
+      "psi": 0.0019379147256390825,
+      "level": "stable"
+    },
+    "pre_pterm_code_17_share": {
+      "psi": 0.002500242240635947,
+      "level": "stable"
+    },
+    "pre_fterm_code_0": {
+      "psi": 0.003257645798701585,
+      "level": "stable"
+    },
+    "pre_fterm_code_1": {
+      "psi": 0.03312828696161544,
+      "level": "stable"
+    },
+    "pre_fterm_code_2": {
+      "psi": 0.00041366891741742,
+      "level": "stable"
+    },
+    "pre_fterm_code_3": {
+      "psi": 0.0018358521726752528,
+      "level": "stable"
+    },
+    "pre_fterm_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_fterm_code_5": {
+      "psi": 0.000948443773456116,
+      "level": "stable"
+    },
+    "pre_fterm_code_6": {
+      "psi": 0.0004315355420245751,
+      "level": "stable"
+    },
+    "pre_fterm_code_7": {
+      "psi": 0.022468504564557568,
+      "level": "stable"
+    },
+    "pre_fterm_code_8": {
+      "psi": 0.004226268298708614,
+      "level": "stable"
+    },
+    "pre_fterm_code_9": {
+      "psi": 0.0035001492914955236,
+      "level": "stable"
+    },
+    "pre_fterm_code_10": {
+      "psi": 0.00013223651345846288,
+      "level": "stable"
+    },
+    "pre_fterm_code_11": {
+      "psi": 0.0033685745430193682,
+      "level": "stable"
+    },
+    "pre_fterm_code_12": {
+      "psi": 0.002496715081313345,
+      "level": "stable"
+    },
+    "pre_fterm_code_13": {
+      "psi": 0.005684757776296129,
+      "level": "stable"
+    },
+    "pre_fterm_code_14": {
+      "psi": 0.012500310613118234,
+      "level": "stable"
+    },
+    "pre_fterm_code_15": {
+      "psi": 0.00945961353490228,
+      "level": "stable"
+    },
+    "pre_fterm_code_16": {
+      "psi": 0.004084346068844247,
+      "level": "stable"
+    },
+    "pre_fterm_code_0_share": {
+      "psi": 0.002606040579627347,
+      "level": "stable"
+    },
+    "pre_fterm_code_1_share": {
+      "psi": 0.019049543060969357,
+      "level": "stable"
+    },
+    "pre_fterm_code_2_share": {
+      "psi": 0.0022261213250586885,
+      "level": "stable"
+    },
+    "pre_fterm_code_3_share": {
+      "psi": 0.0002163498079438009,
+      "level": "stable"
+    },
+    "pre_fterm_code_4_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_fterm_code_5_share": {
+      "psi": 0.0005132994150771628,
+      "level": "stable"
+    },
+    "pre_fterm_code_6_share": {
+      "psi": 0.006165944533091441,
+      "level": "stable"
+    },
+    "pre_fterm_code_7_share": {
+      "psi": 0.019504589944866188,
+      "level": "stable"
+    },
+    "pre_fterm_code_8_share": {
+      "psi": 0.012738551439579285,
+      "level": "stable"
+    },
+    "pre_fterm_code_9_share": {
+      "psi": 0.0004108166948704804,
+      "level": "stable"
+    },
+    "pre_fterm_code_10_share": {
+      "psi": 0.003795389333985299,
+      "level": "stable"
+    },
+    "pre_fterm_code_11_share": {
+      "psi": 0.0012830914820628697,
+      "level": "stable"
+    },
+    "pre_fterm_code_12_share": {
+      "psi": 0.0014240654390812852,
+      "level": "stable"
+    },
+    "pre_fterm_code_13_share": {
+      "psi": 0.008106567130727655,
+      "level": "stable"
+    },
+    "pre_fterm_code_14_share": {
+      "psi": 0.005383464036187711,
+      "level": "stable"
+    },
+    "pre_fterm_code_15_share": {
+      "psi": 0.010170477877883631,
+      "level": "stable"
+    },
+    "pre_fterm_code_16_share": {
+      "psi": 0.004226710551975184,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_0": {
+      "psi": 0.022384269939536676,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_1": {
+      "psi": 0.010401798222194072,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_2": {
+      "psi": 0.0020367715858012033,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_3": {
+      "psi": 0.001636075741231409,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_4": {
+      "psi": 0.024967868370111227,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_5": {
+      "psi": 0.0007828251861885195,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_6": {
+      "psi": 0.0029455180676223034,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_7": {
+      "psi": 0.00013315465967216083,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_8": {
+      "psi": 0.0038233807422146226,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_9": {
+      "psi": 0.010894760737578283,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_10": {
+      "psi": 0.010347779506647501,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_11": {
+      "psi": 0.0010256356667897502,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_12": {
+      "psi": 0.0021896474991872825,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_13": {
+      "psi": 0.0004106879136336392,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_14": {
+      "psi": 0.01023692179194699,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_15": {
+      "psi": 9.915409161176698e-05,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_16": {
+      "psi": 0.001835470598338653,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_0_share": {
+      "psi": 0.007796166222128037,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_1_share": {
+      "psi": 0.011464207586037913,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_2_share": {
+      "psi": 0.0006541543054123724,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_3_share": {
+      "psi": 0.01503621708173194,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_4_share": {
+      "psi": 0.022854644770617674,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_5_share": {
+      "psi": 0.004878479758285619,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_6_share": {
+      "psi": 0.0007484311794834976,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_7_share": {
+      "psi": 0.002186941992670067,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_8_share": {
+      "psi": 0.001985352814814384,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_9_share": {
+      "psi": 0.004688272356943909,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_10_share": {
+      "psi": 0.01031515771403137,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_11_share": {
+      "psi": 0.001299267161200532,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_12_share": {
+      "psi": 0.0020794109285123983,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_13_share": {
+      "psi": 0.005113782629140517,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_14_share": {
+      "psi": 0.0078123499287626975,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_15_share": {
+      "psi": 0.001929362703177337,
+      "level": "stable"
+    },
+    "pre_till_pclose_code_16_share": {
+      "psi": 0.0066943737724543765,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_0": {
+      "psi": 0.0018548839044224045,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_1": {
+      "psi": 0.014431570033593414,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_2": {
+      "psi": 0.0007095069393226004,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_3": {
+      "psi": 0.001394957181127193,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_4": {
+      "psi": 0.021044505566598717,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_5": {
+      "psi": 0.007970768966288358,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_6": {
+      "psi": 0.0021545161166859235,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_7": {
+      "psi": 0.003612556573306434,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_8": {
+      "psi": 0.017143145521976325,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_9": {
+      "psi": 0.025717381613827958,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_10": {
+      "psi": 0.0004611613740230538,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_11": {
+      "psi": 0.0031630722529050704,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_12": {
+      "psi": 0.005734131286183335,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_13": {
+      "psi": 0.006631870692629821,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_14": {
+      "psi": 0.003249689325271186,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_15": {
+      "psi": 0.0025256622295405755,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_0_share": {
+      "psi": 0.0004994573767123711,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_1_share": {
+      "psi": 0.007942911641235804,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_2_share": {
+      "psi": 0.00030369468536467156,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_3_share": {
+      "psi": 0.004876073300362491,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_4_share": {
+      "psi": 0.020820386128944716,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_5_share": {
+      "psi": 0.02324771135702895,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_6_share": {
+      "psi": 0.0005294880907610082,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_7_share": {
+      "psi": 0.0017033015899755408,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_8_share": {
+      "psi": 0.012840435409035667,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_9_share": {
+      "psi": 0.022291727469679157,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_10_share": {
+      "psi": 0.010432285412206194,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_11_share": {
+      "psi": 0.012387429090167311,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_12_share": {
+      "psi": 0.0035754318016389926,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_13_share": {
+      "psi": 0.0018307910807220447,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_14_share": {
+      "psi": 0.0005233121363245661,
+      "level": "stable"
+    },
+    "pre_till_fclose_code_15_share": {
+      "psi": 0.0004173076567676669,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_0": {
+      "psi": 0.01558405282097853,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_1": {
+      "psi": 0.00010438280233289362,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_2": {
+      "psi": 0.01920907694711156,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_3": {
+      "psi": 0.00015871585886712307,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_4": {
+      "psi": 0.0194539317245016,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_5": {
+      "psi": 6.635948258672635e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_6": {
+      "psi": 0.00019077049170428026,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_7": {
+      "psi": 0.004175720270899402,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_8": {
+      "psi": 0.002860493996701798,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_9": {
+      "psi": 0.007935248226259517,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_10": {
+      "psi": 7.469536625624387e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_11": {
+      "psi": 0.004427954833538183,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_12": {
+      "psi": 0.00029601866678054256,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_13": {
+      "psi": 8.524450324555384e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_14": {
+      "psi": 0.025173655999837972,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_15": {
+      "psi": 0.013710766093208235,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_16": {
+      "psi": 0.0013544994954803392,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_17": {
+      "psi": 0.0021998812221717444,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_18": {
+      "psi": 0.0008453720976124116,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_19": {
+      "psi": 0.0005554357015754321,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_0_share": {
+      "psi": 0.015860461032030426,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_1_share": {
+      "psi": 0.0052876012801881984,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_2_share": {
+      "psi": 0.010913184222086668,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_3_share": {
+      "psi": 0.007444330542689201,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_4_share": {
+      "psi": 0.01833228696554129,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_5_share": {
+      "psi": 0.0025911216871262856,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_6_share": {
+      "psi": 0.0034162172065984506,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_7_share": {
+      "psi": 0.004720154262697452,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_8_share": {
+      "psi": 0.004034541098516942,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_9_share": {
+      "psi": 0.0011527215927969387,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_10_share": {
+      "psi": 0.004453479906763081,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_11_share": {
+      "psi": 0.0050130802482882975,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_12_share": {
+      "psi": 0.008250123232724121,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_13_share": {
+      "psi": 0.0016119155049349985,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_14_share": {
+      "psi": 0.02300765163749278,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_15_share": {
+      "psi": 0.004652508827122568,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_16_share": {
+      "psi": 0.0030016640301368915,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_17_share": {
+      "psi": 0.003852457001932804,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_18_share": {
+      "psi": 0.00012414812243279888,
+      "level": "stable"
+    },
+    "pre_loans_credit_limit_code_19_share": {
+      "psi": 0.003501088426415267,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_0": {
+      "psi": 0.0014778204214689814,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_1": {
+      "psi": 0.004213835842581245,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_2": {
+      "psi": 0.03296312265942128,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_3": {
+      "psi": 9.337195758444029e-05,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_4": {
+      "psi": 0.00011864632159412465,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_5": {
+      "psi": 0.015270889864132598,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_6": {
+      "psi": 0.0016696979060687892,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_0_share": {
+      "psi": 0.004108620063034076,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_1_share": {
+      "psi": 0.013605020940703514,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_2_share": {
+      "psi": 0.02276131332313098,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_3_share": {
+      "psi": 0.0033437508089243064,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_4_share": {
+      "psi": 0.004027581178339821,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_5_share": {
+      "psi": 0.005887392520636999,
+      "level": "stable"
+    },
+    "pre_loans_next_pay_summ_code_6_share": {
+      "psi": 0.007948049243353685,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_1": {
+      "psi": 0.027598848033919363,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_2": {
+      "psi": 0.00020441673794399756,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_3": {
+      "psi": 0.019904770760033656,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_4": {
+      "psi": 0.0017090617929432267,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_5": {
+      "psi": 0.0047364686744948556,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_1_share": {
+      "psi": 0.02095031048653829,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_2_share": {
+      "psi": 0.003309400196898995,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_3_share": {
+      "psi": 0.008730135751189501,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_4_share": {
+      "psi": 0.008333802427908347,
+      "level": "stable"
+    },
+    "pre_loans_outstanding_code_5_share": {
+      "psi": 0.0044579727578602036,
+      "level": "stable"
+    },
+    "pre_loans_total_overdue_code_0": {
+      "psi": 0.02380782370989159,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_1": {
+      "psi": 0.0006292225306701261,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_2": {
+      "psi": 0.0292445796108348,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_3": {
+      "psi": 0.0019260860483462695,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_1_share": {
+      "psi": 0.0049297865614704485,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_2_share": {
+      "psi": 0.01719895423250082,
+      "level": "stable"
+    },
+    "pre_loans_max_overdue_sum_code_3_share": {
+      "psi": 0.011574546293204313,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_0": {
+      "psi": 0.05678933390187819,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_1": {
+      "psi": 0.010949156035021586,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_2": {
+      "psi": 0.08341735395347954,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_3": {
+      "psi": 0.01865776743009454,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_4": {
+      "psi": 0.0032137777251260756,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_5": {
+      "psi": 0.0035799881858863325,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_7": {
+      "psi": 0.0003870173549816219,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_8": {
+      "psi": 0.05234523988897547,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_9": {
+      "psi": 0.00018455565605338787,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_10": {
+      "psi": 0.0002453223606301712,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_11": {
+      "psi": 0.0954537820789841,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_13": {
+      "psi": 0.06194285525035476,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_0_share": {
+      "psi": 0.035950055894075725,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_1_share": {
+      "psi": 0.00890382000402319,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_2_share": {
+      "psi": 0.11567468994349756,
+      "level": "warning"
+    },
+    "pre_loans_credit_cost_rate_code_3_share": {
+      "psi": 0.008700128043362338,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_4_share": {
+      "psi": 0.04266726900270212,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_5_share": {
+      "psi": 0.0053822218796101455,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_6_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_7_share": {
+      "psi": 0.00621479003618421,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_8_share": {
+      "psi": 0.04095719748091156,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_9_share": {
+      "psi": 0.013767449792478285,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_10_share": {
+      "psi": 0.00013477999935056667,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_11_share": {
+      "psi": 0.0746057025428813,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_13_share": {
+      "psi": 0.048335449323309666,
+      "level": "stable"
+    },
+    "pre_loans5_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_6": {
+      "psi": 0.023504060965529178,
+      "level": "stable"
+    },
+    "pre_loans5_code_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_0_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_3_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_5_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_6_share": {
+      "psi": 0.0020116108064267267,
+      "level": "stable"
+    },
+    "pre_loans5_code_16_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_13": {
+      "psi": 0.001832756562462482,
+      "level": "stable"
+    },
+    "pre_loans530_code_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_16": {
+      "psi": 0.023557759077289214,
+      "level": "stable"
+    },
+    "pre_loans530_code_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_0_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_3_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_6_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_12_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_13_share": {
+      "psi": 0.0010777451181545172,
+      "level": "stable"
+    },
+    "pre_loans530_code_15_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_16_share": {
+      "psi": 0.004426986659468183,
+      "level": "stable"
+    },
+    "pre_loans530_code_18_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_5": {
+      "psi": 0.023637492543165047,
+      "level": "stable"
+    },
+    "pre_loans3060_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_5_share": {
+      "psi": 0.0009056249251907417,
+      "level": "stable"
+    },
+    "pre_loans3060_code_7_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_8_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans6090_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans6090_code_4": {
+      "psi": 0.023761226764768766,
+      "level": "stable"
+    },
+    "pre_loans6090_code_1_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans6090_code_4_share": {
+      "psi": 0.0002899523918064347,
+      "level": "stable"
+    },
+    "pre_over2limit_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_2": {
+      "psi": 0.018479980131949233,
+      "level": "stable"
+    },
+    "pre_over2limit_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_5": {
+      "psi": 0.04143908864152988,
+      "level": "stable"
+    },
+    "pre_over2limit_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_1_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_2_share": {
+      "psi": 0.033137944727415165,
+      "level": "stable"
+    },
+    "pre_over2limit_code_3_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_4_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_5_share": {
+      "psi": 0.02605819023173959,
+      "level": "stable"
+    },
+    "pre_over2limit_code_6_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_8_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_10_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_11_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_12_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_13_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_14_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_15_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_16_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_17_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_18_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_19_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_3": {
+      "psi": 0.008758134082283481,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_4": {
+      "psi": 0.04115308715066405,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_17": {
+      "psi": 0.021905507883831898,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_0_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_1_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_3_share": {
+      "psi": 0.015697724183058752,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_4_share": {
+      "psi": 0.025810198714549017,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_5_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_6_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_7_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_8_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_9_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_10_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_11_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_12_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_13_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_14_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_15_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_16_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_17_share": {
+      "psi": 0.014845378860067399,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_18_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_maxover2limit_code_19_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_1": {
+      "psi": 0.024037494455361116,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_0_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_1_share": {
+      "psi": 0.0005357794367199242,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_account_cur_code_3_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_7": {
+      "psi": 0.0007890925132552285,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_9": {
+      "psi": 0.00015236724956666834,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_12": {
+      "psi": 0.0014692581282001963,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_opened_19": {
+      "psi": 0.0006448244364809731,
+      "level": "stable"
+    },
+    "latest_pre_loans90_8": {
+      "psi": 0.0003380543591857981,
+      "level": "stable"
+    },
+    "latest_pre_loans90_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans90_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_3": {
+      "psi": 0.00402480134986893,
+      "level": "stable"
+    },
+    "latest_pre_util_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_16": {
+      "psi": 0.0009722649483449167,
+      "level": "stable"
+    },
+    "latest_pre_util_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_util_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_2": {
+      "psi": 0.0009597528632200613,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_3": {
+      "psi": 0.0008393148240778645,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_3": {
+      "psi": 0.0006371102428050061,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_4": {
+      "psi": 0.00018706629036790276,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_holder_type_1": {
+      "psi": 0.00017797546186597627,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_holder_type_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_holder_type_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_holder_type_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_2": {
+      "psi": 0.0006840784249465737,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_6": {
+      "psi": 0.0009503725709640116,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_9": {
+      "psi": 0.00023625415808361521,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_10": {
+      "psi": 0.004490757201552786,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_16": {
+      "psi": 0.0008749176617731255,
+      "level": "stable"
+    },
+    "latest_pre_since_confirmed_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_4": {
+      "psi": 0.007348028557737875,
+      "level": "stable"
+    },
+    "latest_pre_pterm_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_14": {
+      "psi": 0.009741535336226374,
+      "level": "stable"
+    },
+    "latest_pre_pterm_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_8": {
+      "psi": 0.004759886801223029,
+      "level": "stable"
+    },
+    "latest_pre_fterm_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_1": {
+      "psi": 0.009354822036243538,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_8": {
+      "psi": 0.00013768853823189776,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_10": {
+      "psi": 0.008375318974896713,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_12": {
+      "psi": 0.00010616763061673735,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_14": {
+      "psi": 0.0006011868594514524,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_pclose_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_4": {
+      "psi": 0.008846157976117354,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_8": {
+      "psi": 0.0022951148343828484,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_11": {
+      "psi": 0.005646349699529472,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_till_fclose_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_limit_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_0": {
+      "psi": 0.0004590701170448184,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_2": {
+      "psi": 0.0001699842485979342,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_3": {
+      "psi": 0.00013470391519755193,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_5": {
+      "psi": 0.005930085244700089,
+      "level": "stable"
+    },
+    "latest_pre_loans_next_pay_summ_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_outstanding_1": {
+      "psi": 0.011060440072534553,
+      "level": "stable"
+    },
+    "latest_pre_loans_outstanding_2": {
+      "psi": 0.00023886039311821094,
+      "level": "stable"
+    },
+    "latest_pre_loans_outstanding_3": {
+      "psi": 0.002012360341279467,
+      "level": "stable"
+    },
+    "latest_pre_loans_outstanding_4": {
+      "psi": 0.0036151608813464837,
+      "level": "stable"
+    },
+    "latest_pre_loans_outstanding_5": {
+      "psi": 0.0005228805910577866,
+      "level": "stable"
+    },
+    "latest_pre_loans_max_overdue_sum_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_max_overdue_sum_2": {
+      "psi": 0.004893266962248636,
+      "level": "stable"
+    },
+    "latest_pre_loans_max_overdue_sum_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_2": {
+      "psi": 0.0004031362539150509,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_4": {
+      "psi": 0.008679847839051288,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_6": {
+      "psi": 3.161159514393388e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_16": {
+      "psi": 0.0009878018152633596,
+      "level": "stable"
+    },
+    "latest_pre_loans530_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans3060_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans3060_5": {
+      "psi": 0.00021558346223954665,
+      "level": "stable"
+    },
+    "latest_pre_loans3060_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans6090_4": {
+      "psi": 7.968976253228366e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_2": {
+      "psi": 0.0004466862772593326,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_17": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_17": {
+      "psi": 0.0011222925242109305,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_cur_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_cur_1": {
+      "psi": 0.0001013704027816747,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_cur_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_0_0": {
+      "psi": 0.002304675421921308,
+      "level": "stable"
+    },
+    "latest_enc_paym_0_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_0_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_0_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_1_0": {
+      "psi": 0.0032854767384308957,
+      "level": "stable"
+    },
+    "latest_enc_paym_1_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_1_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_1_3": {
+      "psi": 0.0019133619059355852,
+      "level": "stable"
+    },
+    "latest_enc_paym_2_0": {
+      "psi": 0.0030508121563009973,
+      "level": "stable"
+    },
+    "latest_enc_paym_2_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_2_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_paym_2_3": {
+      "psi": 0.002041218965528049,
+      "level": "stable"
+    },
+    "latest_is_zero_loans5_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_loans5_1": {
+      "psi": 0.0005726198835511141,
+      "level": "stable"
+    },
+    "latest_is_zero_loans530_0": {
+      "psi": 0.0011920083893214913,
+      "level": "stable"
+    },
+    "latest_is_zero_loans530_1": {
+      "psi": 0.0011920083893214913,
+      "level": "stable"
+    },
+    "latest_is_zero_loans3060_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_loans3060_1": {
+      "psi": 3.087534447879411e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_loans6090_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_loans6090_1": {
+      "psi": 0.00013955733206306382,
+      "level": "stable"
+    },
+    "latest_is_zero_loans90_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_loans90_1": {
+      "psi": 4.19395355484302e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_util_0": {
+      "psi": 0.0010592607387751533,
+      "level": "stable"
+    },
+    "latest_is_zero_util_1": {
+      "psi": 0.0010592607387751533,
+      "level": "stable"
+    },
+    "latest_is_zero_over2limit_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_over2limit_1": {
+      "psi": 0.00040953080060633526,
+      "level": "stable"
+    },
+    "latest_is_zero_maxover2limit_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_is_zero_maxover2limit_1": {
+      "psi": 0.0014028685649649382,
+      "level": "stable"
+    },
+    "latest_pclose_flag_0": {
+      "psi": 0.007710435985947075,
+      "level": "stable"
+    },
+    "latest_pclose_flag_1": {
+      "psi": 0.007710435985947075,
+      "level": "stable"
+    },
+    "latest_fclose_flag_0": {
+      "psi": 0.005213038374629457,
+      "level": "stable"
+    },
+    "latest_fclose_flag_1": {
+      "psi": 0.005213038374629457,
+      "level": "stable"
+    },
+    "pre_loans5_code_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_13_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_4_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_14_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_0_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_7_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_over2limit_code_9_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_pterm_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_14": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans3060_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans6090_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_8": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans90_code_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "enc_loans_credit_type_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_1_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans5_code_7_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_7_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_9_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans90_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_type_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_account_holder_type_5": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_fterm_4": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans5_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_9": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_13": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_maxover2limit_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans90_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_1": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_1_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans_credit_cost_rate_code_12_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_10_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_11": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_18": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_19": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans530_code_19_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans_credit_cost_rate_12": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_7": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_over2limit_16": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_enc_loans_credit_status_0": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_3": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_3_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans6090_code_2": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans6090_code_2_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans90_10": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "latest_pre_loans530_15": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_6": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    },
+    "pre_loans3060_code_6_share": {
+      "psi": 5.721924942761467e-05,
+      "level": "stable"
+    }
+  },
+  "prediction_drift": {
+    "probability": {
+      "psi": 0.001390234582009212,
+      "level": "stable"
+    }
+  },
+  "sample_status": "new id%20=3 disjoint from previous id%10=0"
+}

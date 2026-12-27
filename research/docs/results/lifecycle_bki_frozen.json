@@ -1,0 +1,97 @@
+{
+  "n": 22500,
+  "selection": "id%20=3, ordered final 15%; previous source models fixed before holdout",
+  "previous": {
+    "auc": 0.7160897420795572,
+    "gini": 0.43217948415911445,
+    "ks": 0.3166359628620249,
+    "pr_auc": 0.08735358261287679,
+    "brier": 0.02951787227727328,
+    "log_loss": 0.12936212646937595,
+    "mean_pd": 0.03197309724645098,
+    "observed_default": 0.031244444444444443
+  },
+  "candidate": {
+    "auc": 0.7363602244452578,
+    "gini": 0.4727204488905157,
+    "ks": 0.3626918656051106,
+    "pr_auc": 0.08350632606103386,
+    "brier": 0.029577285476318417,
+    "log_loss": 0.1283400613877529,
+    "mean_pd": 0.03537251614723477,
+    "observed_default": 0.031244444444444443
+  },
+  "previous_ranking_curve": [
+    {
+      "acceptance_fraction": 0.5,
+      "accepted": 11250,
+      "observed_default_events": 152,
+      "observed_default_rate": 0.013511111111111111,
+      "reject_default_events": 551,
+      "random_expected_events": 351.5
+    },
+    {
+      "acceptance_fraction": 0.6999555555555556,
+      "accepted": 15749,
+      "observed_default_events": 285,
+      "observed_default_rate": 0.01809638707219506,
+      "reject_default_events": 418,
+      "random_expected_events": 492.0687555555555
+    },
+    {
+      "acceptance_fraction": 0.9,
+      "accepted": 20250,
+      "observed_default_events": 494,
+      "observed_default_rate": 0.024395061728395062,
+      "reject_default_events": 209,
+      "random_expected_events": 632.6999999999999
+    },
+    {
+      "acceptance_fraction": 1.0,
+      "accepted": 22500,
+      "observed_default_events": 703,
+      "observed_default_rate": 0.031244444444444443,
+      "reject_default_events": 0,
+      "random_expected_events": 703.0
+    }
+  ],
+  "candidate_ranking_curve": [
+    {
+      "acceptance_fraction": 0.5,
+      "accepted": 11250,
+      "observed_default_events": 132,
+      "observed_default_rate": 0.011733333333333333,
+      "reject_default_events": 571,
+      "random_expected_events": 351.5
+    },
+    {
+      "acceptance_fraction": 0.6999555555555556,
+      "accepted": 15749,
+      "observed_default_events": 247,
+      "observed_default_rate": 0.01568353546256905,
+      "reject_default_events": 456,
+      "random_expected_events": 492.0687555555555
+    },
+    {
+      "acceptance_fraction": 0.9,
+      "accepted": 20250,
+      "observed_default_events": 488,
+      "observed_default_rate": 0.024098765432098764,
+      "reject_default_events": 215,
+      "random_expected_events": 632.6999999999999
+    },
+    {
+      "acceptance_fraction": 1.0,
+      "accepted": 22500,
+      "observed_default_events": 703,
+      "observed_default_rate": 0.031244444444444443,
+      "reject_default_events": 0,
+      "random_expected_events": 703.0
+    }
+  ],
+  "note": "Paired comparison on same observed test; not an approval policy or calibrated 90+/12m PD.",
+  "paired_auc_delta_ci95": [
+    0.011696191764549807,
+    0.0281354010375447
+  ]
+}

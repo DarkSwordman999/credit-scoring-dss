@@ -1,0 +1,8 @@
+{
+  "all_labelled_applications": 3000000,
+  "sampled_applications": 300000,
+  "sampled_credit_products": 2611776,
+  "features": 99,
+  "selection": "id % step == 0",
+  "step": 10
+}
