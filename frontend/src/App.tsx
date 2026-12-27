@@ -22,6 +22,7 @@ import Applications from "./pages/Applications";
 import ApplicationForm from "./pages/ApplicationForm";
 import ApplicationCard from "./pages/ApplicationCard";
 import Models from "./pages/Models";
+import ModelComparison from "./pages/ModelComparison";
 import ModelCard from "./pages/ModelCard";
 import Reports from "./pages/Reports";
 import Nsi from "./pages/Nsi";
@@ -49,6 +50,7 @@ const ITEMS: Item[] = [
   { key: "/clients", label: "Заёмщики", icon: <TeamOutlined />, roles: STAFF },
   { key: "/loans", label: "Кредитный портфель", icon: <BankOutlined />, roles: STAFF },
   { key: "/models", label: "Методика оценки", icon: <ExperimentOutlined />, roles: ["risk_analyst", "head", "underwriter"] },
+  { key: "/model-comparison", label: "Режимы и сравнение", icon: <ExperimentOutlined />, roles: ["risk_analyst", "head", "underwriter"] },
   { key: "/reports", label: "Отчёты", icon: <BarChartOutlined />, roles: ["head", "risk_analyst"] },
   { key: "/nsi", label: "Справочники", icon: <DatabaseOutlined />, roles: [] },
   { key: "/data", label: "Таблицы БД", icon: <TableOutlined />, roles: ["head", "risk_analyst", "admin"] },
@@ -128,6 +130,7 @@ export default function App() {
             <Route path="/clients/:id" element={<ClientCard />} />
             <Route path="/loans" element={<Loans />} />
             <Route path="/data" element={<DataTables />} />
+            <Route path="/model-comparison" element={can("risk_analyst", "head", "underwriter") ? <ModelComparison /> : <Navigate to="/" replace />} />
             <Route path="/models" element={<Models />} />
             <Route path="/models/:id" element={<ModelCard />} />
             <Route path="/reports" element={<Reports />} />

@@ -204,3 +204,11 @@ def test_admin_demo_users_login_as(server, page):
     page.wait_for_selector("text=пользователи демонстрационной базы")
     page.locator("tr:has-text('Руководитель') >> text=Войти под этой ролью").click()
     page.wait_for_selector("text=Последние решения")
+
+
+def test_model_comparison_modes(server, page):
+    login(page, server, "analyst")
+    page.get_by_text("Режимы и сравнение", exact=True).click()
+    page.get_by_text("Сравнение на реальных данных ODS", exact=True).wait_for()
+    page.get_by_text("Не подключён", exact=True).wait_for()
+    page.get_by_text("Базовая редакция", exact=True).wait_for()
