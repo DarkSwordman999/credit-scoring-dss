@@ -1,0 +1,99 @@
+<div align="center">
+
+# Credit Scoring DSS
+
+[Русский](README.md) · **English**
+
+**Review a loan application, see what drives the risk estimate and record a decision.** This decision support system gives retail lending teams a shared view of the borrower, credit history and proposed terms. The underwriter or credit committee makes the final decision.
+
+| **40** | **13** | **5** | **11** |
+|:---:|:---:|:---:|:---:|
+| input features | hard-stop rules | risk grades | application states |
+
+[Live demo](https://creditdss-demo.onrender.com/) · [Windows releases](../../releases) · [Run locally](#run-locally) · [User guide](docs/USER_GUIDE.md)
+
+</div>
+
+![Application for ₽170,000 with a risk grade, recommended terms and a breakdown of the score](diagrams/manuals/screens/scr_card.png)
+
+**Why grade B?** The applicant wants to borrow ₽170,000 for 18 months. The scorecard estimates a 2.1% probability of default (PD). Receiving a salary through another bank raises the estimated risk, while a history of on-time payments lowers it. The panel on the right shows how many points each factor contributes.
+
+## From application to decision
+
+![Application, credit checks, scoring and human review](docs/showcase/workflow-en.png)
+
+| 1. Review the queue | 2. Record the decision |
+| :--- | :--- |
+| [![Department dashboard and committee queue](diagrams/manuals/screens/scr_dash_head.png)](diagrams/manuals/screens/scr_dash_head.png) | [![Underwriter reviewing the proposed loan terms](diagrams/manuals/screens/scr_decision.png)](diagrams/manuals/screens/scr_decision.png) |
+| The department head can check the workload, see cases awaiting committee review and inspect recent decisions. | The underwriter can approve the loan, change its terms, decline it or request more documents. |
+
+**Try it locally.** Load the demo data and sign in with `underwriter` / `demo`. In **Заявки** (Applications), open a case awaiting review. Compare the recommendation with the credit file, then select **Принять решение** (Make a decision). Loans above the underwriter’s limit go to the committee.
+
+> The interface and linked manuals are in Russian. The screenshots use fictional applicants. This educational project is unsuitable for real lending decisions.
+
+## How well does the scorecard work?
+
+| Are defaults concentrated in higher risk grades? | Has the applicant pool changed? |
+| :--- | :--- |
+| [![Portfolio outcomes by risk grade](diagrams/manuals/screens/scr_loans.png)](diagrams/manuals/screens/scr_loans.png) | [![Monthly PSI and Gini trends](diagrams/manuals/screens/scr_monitoring.png)](diagrams/manuals/screens/scr_monitoring.png) |
+| Compare predicted and observed default rates for each grade from A to E. | Track shifts in the applicant population with PSI and changes in the scorecard’s ability to rank risk with Gini. |
+
+### Predicted vs. observed defaults
+
+![Predicted default rate of 3.66% versus an observed rate of 7.77%](docs/showcase/comparison-en.png)
+
+The scorecard **underestimated defaults** in a [separate synthetic portfolio check](docs/ROLE_TEST_RUN.md). The observed count was 2.12 times the expected count. Each loan had at least a year of follow-up. Independent validation on a real lending portfolio remains open.
+
+## Scoring and review
+
+- **Intake.** Collect borrower details, consent and documents. Request credit bureau and core banking records in parallel, retry unavailable services and check policy rules.
+- **Scoring.** An expert scorecard assigns points across 14 borrower characteristics. At 600 points, the odds of repayment versus default are 50 to 1. Every 20 additional points doubles those odds. Risk grade and debt burden inform the recommendation.
+- **Decision.** Record the reason for overriding a recommendation, enforce approval limits and send approved loans to the core banking system. Review the audit trail or export reports to XLSX and PDF.
+- **Monitoring.** Analysts validate new versions against loans with 12 months of outcomes. A lower Gini than the active version blocks publication. The demo history yielded ROC AUC 0.79 and Gini 0.58. These measure ranking ability, while the comparison above checks absolute risk estimates. [Scoring methodology](docs/METHODOLOGY.md)
+
+## Test results
+
+Five concurrent role sessions made 58 requests on Render with no unexpected errors. Two access checks returned HTTP 403 as expected. The 95th percentile response time was 3.39 seconds.
+
+One synthetic application took **1.90 seconds** from creation to simulated disbursement. A separate ₽800,000 case went through the committee in **3.23 seconds**. The [test report](docs/ROLE_TEST_RUN.md) also covers bureau retries and explains why the Bondora comparison could not validate the current scorecard. [API health](https://creditdss-demo.onrender.com/api/health)
+
+## Run locally
+
+**Windows.** Download `CreditDSS-<version>-windows-x64.zip` from [Releases](../../releases), extract it and start `КредитныйСкоринг.exe`. Choose the demo data option on first launch.
+
+**From source** with Python 3.12 and Node.js 22, starting in the repository root with a virtual environment active:
+
+```sh
+cd frontend && npm ci && npm run build
+cd ../backend && pip install -e ".[dev]"
+creditdss demo
+creditdss run
+```
+
+Open [the app](http://127.0.0.1:8000/) or [API documentation](http://127.0.0.1:8000/api/docs). The local demo accounts are `officer`, `underwriter` (₽1 million limit), `underwriter2` (₽500,000 limit), `head` and `analyst`. They share the password `demo`. The local demo administrator uses `admin` / `admin`.
+
+**Docker Compose** with PostgreSQL, the API, scheduler and nginx:
+
+```sh
+cd deploy
+cp .env.example .env
+# Edit .env to set passwords and the scoring service key before starting.
+docker compose up -d --build
+docker compose exec api creditdss demo
+```
+
+[Administrator guide](docs/ADMIN_GUIDE.md) · [Integrations](docs/INTEGRATION.md) · [Staging tests](docs/STAGING_TESTS.md) · [Release notes](docs/RELEASE_NOTES.md)
+
+## Code and editions
+
+The React and TypeScript client lives in [frontend](frontend/). The [backend](backend/) contains the Python API, business logic and tests. Run `pytest` from `backend` for unit and API tests. The browser tests use Playwright.
+
+- `main` is the full multi-user edition (releases tagged `v*`).
+- [coursework](../../tree/coursework) is the basic edition for a single credit officer (`basic-v*`).
+- [ml](../../tree/ml) explores machine learning separately from the expert scorecard in `main`.
+
+This software engineering project at Tula State University includes [course reports](reports/) and [diagrams](diagrams/) covering requirements, functional models, UML and project planning. The [Russian README](README.md) lists the individual reports.
+
+## License
+
+[Noncommercial use only](LICENSE). Personal study, education and research are permitted. Commercial use requires an agreement with the author. The software is provided as is, without warranty.
