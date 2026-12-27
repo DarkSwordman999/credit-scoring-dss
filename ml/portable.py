@@ -111,6 +111,18 @@ class CreditGraph:
             p=1/(1+np.exp(-z))
         return np.column_stack((1-p,p))
 
+class CreditBlendGraph:
+    """Convex mixture of hash-verified, individually calibrated graphs."""
+    def __init__(self,models,weights):
+        w=np.asarray(weights,float)
+        if not 1<=len(models)<=8 or w.shape!=(len(models),) or not np.isfinite(w).all() or (w<0).any() or abs(float(w.sum())-1)>1e-8:
+            raise ValueError("Invalid ensemble weights")
+        self.models=models;self.weights=w/w.sum()
+    def predict_proba(self,x):
+        p=np.column_stack([m.predict_proba(x)[:,1] for m in self.models])@self.weights
+        if not np.isfinite(p).all():raise ValueError("Invalid ensemble prediction")
+        return np.column_stack((1-p,p))
+
 def load_version(root,v,expected_domain):
     m=inspect_portable(root,v)
     if m["domain"]!=expected_domain or m["runtime"]!={"onnxruntime":ort.__version__,"numpy":np.__version__,"pandas":pd.__version__}:raise ValueError("Domain/runtime mismatch")
@@ -122,7 +134,13 @@ def load_version(root,v,expected_domain):
         if hashlib.sha256(blob).hexdigest()!=m["files"][filename]["sha256"]:raise ValueError("Changed graph")
         return Graph(blob,f["output"],cols)
     if expected_domain=="credit-bki":
-        a={"model":CreditGraph(graph("classifier"),spec["calibration"]),"columns":cols,"domain":"bki",
+        if "ensemble" in spec:
+            parts=spec["ensemble"]
+            if not isinstance(parts,list) or not 1<=len(parts)<=8:raise ValueError("Invalid ensemble")
+            model=CreditBlendGraph([CreditGraph(graph(part["graph"]),part["calibration"]) for part in parts],
+                                   [part["weight"] for part in parts])
+        else:model=CreditGraph(graph("classifier"),spec["calibration"])
+        a={"model":model,"columns":cols,"domain":"bki",
            "reference":spec["reference"],"probability_ref":spec["probability_ref"],"selected":m["selection"]}
     elif expected_domain=="flower-tokyo":
         models={name:graph("point_"+name) for name in spec["weights"]}

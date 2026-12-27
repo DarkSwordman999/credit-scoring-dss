@@ -7,13 +7,12 @@ import pandas as pd
 import onnxmltools
 from onnxmltools.convert.common.data_types import FloatTensorType
 from skl2onnx import convert_sklearn
-from .portable import Graph,CreditGraph,register_portable,promote
+from .portable import Graph,CreditGraph,CreditBlendGraph,register_portable,promote
 from .quality import scores
 from .lifecycle import sha256,load_json,atomic_json
 
-def export_one(path,test,root,v,out):
-    artifact=joblib.load(path);cols=artifact["columns"];wrapper=artifact["model"];est=wrapper.estimator
-    if artifact["domain"]!="bki":raise ValueError("Only numeric ODS BKI export")
+def convert_wrapper(wrapper,cols):
+    est=wrapper.estimator
     from lightgbm import LGBMClassifier
     from xgboost import XGBClassifier
     if isinstance(est,LGBMClassifier):
@@ -27,7 +26,26 @@ def export_one(path,test,root,v,out):
     blob=graph.SerializeToString();output="probabilities"
     if output not in {o.name for o in graph.graph.output}:raise ValueError("No dense class probability output")
     calibration=None if wrapper.calibrator is None else {"coef":float(wrapper.calibrator.coef_[0,0]),"intercept":float(wrapper.calibrator.intercept_[0])}
-    portable=CreditGraph(Graph(blob,output,cols),calibration)
+    return blob,output,calibration
+
+def export_one(path,test,root,v,out):
+    artifact=joblib.load(path);cols=artifact["columns"];wrapper=artifact["model"]
+    if artifact["domain"]!="bki":raise ValueError("Only numeric ODS BKI export")
+    graphs={};blobs={};spec={}
+    if hasattr(wrapper,"models") and hasattr(wrapper,"weights"):
+        parts=[];models=[]
+        for i,(component,weight) in enumerate(zip(wrapper.models,wrapper.weights,strict=True)):
+            key=f"component_{i}";file=key+".onnx"
+            if component.columns!=cols:raise ValueError("Ensemble component schema mismatch")
+            blob,output,calibration=convert_wrapper(component,cols)
+            blobs[file]=blob;graphs[key]={"file":file,"output":output}
+            parts.append({"graph":key,"calibration":calibration,"weight":float(weight)})
+            models.append(CreditGraph(Graph(blob,output,cols),calibration))
+        portable=CreditBlendGraph(models,[p["weight"] for p in parts]);spec["ensemble"]=parts
+    else:
+        blob,output,calibration=convert_wrapper(wrapper,cols)
+        blobs["classifier.onnx"]=blob;graphs["classifier"]={"file":"classifier.onnx","output":output}
+        portable=CreditGraph(Graph(blob,output,cols),calibration);spec["calibration"]=calibration
     original=[];pred=[]
     for i in range(0,len(test),1024):
         z=test.iloc[i:i+1024][cols]
@@ -38,10 +56,10 @@ def export_one(path,test,root,v,out):
     if parity["max_abs_probability"]>2e-5 or abs(parity["original_metrics"]["auc"]-parity["onnx_metrics"]["auc"])>1e-4:
         raise ValueError(f"Parity gate failed: {parity}")
     m=load_json(path.with_name("metadata.json"))
-    m={**m,"source_model_sha256":sha256(path),"metrics":parity["onnx_metrics"],"parity":parity,"files":{"classifier.onnx":{}},
-       "spec":{"graphs":{"classifier":{"file":"classifier.onnx","output":output}},"calibration":calibration,"reference":artifact["reference"],"probability_ref":artifact["probability_ref"]}}
+    m={**m,"source_model_sha256":sha256(path),"metrics":parity["onnx_metrics"],"parity":parity,"files":{name:{} for name in blobs},
+       "spec":{**spec,"graphs":graphs,"reference":artifact["reference"],"probability_ref":artifact["probability_ref"]}}
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp,"classifier.onnx").write_bytes(blob)
+        for name,blob in blobs.items():Path(tmp,name).write_bytes(blob)
         register_portable(root,v,tmp,m)
     out.mkdir(parents=True,exist_ok=True);atomic_json(out/(v+".json"),parity)
     print(v,parity,flush=True)

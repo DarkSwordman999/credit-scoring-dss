@@ -52,3 +52,16 @@ def test_portable_real(tmp_path,monkeypatch):
     with (root/s["active"]/file).open("ab") as f:f.write(b"unit-tamper")
     r=cli.post("/v1/predict",headers=HEADERS,json=request);assert r.status_code==200,r.text
     assert r.json()["model_version"]==s["previous"]
+
+def test_convex_graph_blend():
+    import numpy as np
+    from ml.portable import CreditBlendGraph
+    class Model:
+        def __init__(self,p):self.p=p
+        def predict_proba(self,x):
+            return np.tile([1-self.p,self.p],(len(x),1))
+    models=[Model(.2),Model(.8)]
+    b=CreditBlendGraph(models,[.75,.25])
+    assert np.allclose(b.predict_proba([0,1])[:,1],.35)
+    with pytest.raises(ValueError):CreditBlendGraph(models,[.8,.8])
+    with pytest.raises(ValueError):CreditBlendGraph(models,[-.5,1.5])
