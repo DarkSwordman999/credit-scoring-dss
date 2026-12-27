@@ -6,6 +6,13 @@
 
 **Review a loan application, see what drives the risk estimate and record a decision.** This decision support system gives retail lending teams a shared view of the borrower, credit history and proposed terms. The underwriter or credit committee makes the final decision.
 
+[![Release](https://img.shields.io/github/v/release/DarkSwordman999/credit-scoring-dss?filter=v*&label=release)](https://github.com/DarkSwordman999/credit-scoring-dss/releases/latest)
+[![Tests and build](https://github.com/DarkSwordman999/credit-scoring-dss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarkSwordman999/credit-scoring-dss/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)
+![React 18](https://img.shields.io/badge/React-18-087EA4?logo=react&logoColor=white)
+[![Noncommercial license](https://img.shields.io/badge/license-noncommercial-orange)](#license)
+
 | **40** | **13** | **5** | **11** |
 |:---:|:---:|:---:|:---:|
 | input features | hard-stop rules | risk grades | application states |

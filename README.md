@@ -6,6 +6,13 @@
 
 Система поддержки принятия решений для отдела розничного кредитования. Андеррайтер видит в одной карточке, **какие условия рекомендует банк и что повлияло на оценку риска**. Окончательное решение принимает специалист или кредитный комитет.
 
+[![Релиз](https://img.shields.io/github/v/release/DarkSwordman999/credit-scoring-dss?filter=v*&label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/DarkSwordman999/credit-scoring-dss/releases/latest)
+[![Тесты и сборка](https://github.com/DarkSwordman999/credit-scoring-dss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarkSwordman999/credit-scoring-dss/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)
+![React 18](https://img.shields.io/badge/React-18-087EA4?logo=react&logoColor=white)
+[![Некоммерческая лицензия](https://img.shields.io/badge/license-noncommercial-orange)](#лицензия)
+
 | **40** | **13** | **5** | **11** |
 |:---:|:---:|:---:|:---:|
 | признаков | стоп-факторов | классов риска | состояний заявки |
