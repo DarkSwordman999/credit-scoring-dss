@@ -20,7 +20,7 @@ def test_excel_strings_are_never_formulas():
         assert all(c.data_type == "s" for c in cells)
 
 
-def test_literal_search(db_url):
+def test_literal_search(session):
     from creditdss import db
     with db.session() as s:
         for value in ["%", "_", "a'b", "\\"]:
