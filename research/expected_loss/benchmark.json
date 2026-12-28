@@ -1,0 +1,26 @@
+{
+  "disclaimer": "Исследовательский расчёт условных/агрегированных сценариев, не банковская IRB и не рекомендация на выдачу кредита. LGD/EAD не обучены без реальных данных. Не подключён к заявкам, скорингу и рабочей БД.",
+  "horizon_months": 12,
+  "workload": "technical_test_only",
+  "scenarios": 10000,
+  "workers_requested": 2,
+  "workers_effective": 2,
+  "repeats": 3,
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "logical_cpu_count": 9,
+  "sequential_seconds": [
+    0.015308797000216146,
+    0.05816568099999131,
+    0.013591168999937508
+  ],
+  "parallel_seconds": [
+    0.28707888499957335,
+    0.26209430699964287,
+    0.2087543799998457
+  ],
+  "sequential_median_seconds": 0.015308797000216146,
+  "parallel_median_seconds": 0.26209430699964287,
+  "speedup": 0.058409498380432225,
+  "exact_equal": true
+}

@@ -1,0 +1,20 @@
+name: Expected loss research
+on:
+  push:
+    paths: ['research/expected_loss/**', '.github/workflows/expected-loss.yml']
+  pull_request:
+    paths: ['research/expected_loss/**', '.github/workflows/expected-loss.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s research/expected_loss/tests -v
+      - run: python -m research.expected_loss benchmark --size 1000 --workers 2 --repeats 1
