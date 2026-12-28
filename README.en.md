@@ -129,3 +129,7 @@ Structured API and scheduler events, request IDs and privacy-safe route template
 ### Documentation retrieval
 
 [Isolated PostgreSQL + pgvector: methodology, measured results and limits (Russian)](research/retrieval/README.md).
+
+### PD and decision monitoring
+
+[PD calibration and decision overrides (Russian)](docs/PD_MONITORING.md), [ADR](docs/ADR-001-scorecard.md), [incident runbook](docs/RUNBOOK.md). The demo quality figures are synthetic, not independently validated banking performance. The interface does not claim a calibrated individual PD interval.

@@ -36,6 +36,8 @@ def test_candidate_lifecycle(client, login, session):
     assert r.status_code == 200, r.text
     m = r.json()["metrics"]
     assert {"auc", "gini", "ks", "n", "published", "brier", "pd_mean", "calibration"} <= set(m)
+    assert m["provenance"] == "demo_or_mixed" and m["bank_validation"] is False
+    assert "status" in m["temporal_calibration"]
     cal = m["calibration"]
     assert [c["risk_class"] for c in cal] == ["A", "B", "C", "D", "E"]
     assert sum(c["n"] for c in cal) == m["n"] and sum(c.get("bad", 0) for c in cal) == m["bad"]
@@ -91,7 +93,15 @@ def test_monitoring(client, login):
     r = client.post("/api/models/monitoring", json={}, headers=login("analyst"))
     assert r.status_code == 200 and "psi" in r.json()
     rows = client.get("/api/models/monitoring", headers=login("head")).json()
-    assert rows and {"psi", "gini", "alerts"} <= set(rows[0])
+    assert rows and {"psi", "gini", "alerts", "pd_monitor", "overrides"} <= set(rows[0])
+    report = next(x for x in rows if x["period"] == r.json()["period"])
+    pd = report["pd_monitor"]
+    assert pd["provenance"] == "demo_or_mixed" and pd["bank_validation"] is False
+    assert pd["n"] <= pd["n_matured_total"]
+    assert sum(c["n"] for c in pd["calibration"]) == pd["n"]
+    ov = report["overrides"]
+    assert ov["n_override"] <= ov["n_comparable"] <= ov["n_final"]
+    assert set(ov["issued_outcomes"]) == {"approved_as_recommended", "approved_despite_reject", "approved_other_override"}
     assert client.post("/api/models/monitoring", json={"period": "2026-13"}, headers=login("analyst")).status_code == 400
 
 
@@ -141,3 +151,19 @@ def test_dashboards(client, login):
         r = client.get("/api/dashboard", headers=login(user))
         assert r.status_code == 200 and "counts" in r.json()
     assert client.get("/api/dashboard", headers=login("underwriter")).json()["queues"][0]["items"]
+
+
+def test_matured_records_excludes_post_decision_scores(session):
+    from datetime import timedelta
+    from creditdss.models import Application, ScoringResult
+    from creditdss.services.methodology import matured_records
+    before = matured_records(session)
+    loan, score = before[0]
+    app = session.get(Application, loan.application_id)
+    late = ScoringResult(application_id=app.id, model_id=score.model_id,
+                         pd=.99, features={"late": True}, recommendation="reject",
+                         created_at=app.decided_at + timedelta(seconds=1))
+    session.add(late)
+    session.flush()
+    after = {l.id: sr for l, sr in matured_records(session)}
+    assert after[loan.id].id == score.id

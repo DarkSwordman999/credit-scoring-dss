@@ -397,6 +397,8 @@ def generate(db: Session, months: int = 30, per_day: float = 8.0, seed: int = 20
     db.commit()
     log(f"заявок всего: {db.query(Application).count()}, кредитов: {db.query(Loan).count()}")
 
+    audit.log(db, None, "Загружены демонстрационные данные", "system", "demo")
+    db.flush()
     # проверка опубликованной версии на истории, кандидат версии 2 и мониторинг за последние 12 месяцев
     analyst = g.users["analyst"]
     v1 = g.model
@@ -422,7 +424,6 @@ def generate(db: Session, months: int = 30, per_day: float = 8.0, seed: int = 20
         while m <= 0:
             y, m = y - 1, m + 12
         methodology.monitor(db, f"{y}-{m:02d}")
-    audit.log(db, None, "Загружены демонстрационные данные", "system", "demo")
     db.commit()
     return {"applications": db.query(Application).count(), "loans": db.query(Loan).count(),
             "v1": v1.metrics, "v2": v2.metrics}

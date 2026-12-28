@@ -270,6 +270,9 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
                     strokeColor={sc.pdn > 0.8 ? undefined : sc.pdn > 0.5 ? "#faad14" : undefined} />
         </Col>
       </Row>
+      {sc.pd !== null && <Alert type="warning" showIcon style={{ marginTop: 12 }}
+               message="PD — расчётная оценка, банковская калибровка не подтверждена"
+               description="Индивидуальный доверительный интервал не рассчитан. Учитывайте подтверждённые данные и решение специалиста." />}
       <Divider style={{ margin: "12px 0" }} />
       <Space direction="vertical" style={{ width: "100%" }}>
         <div>

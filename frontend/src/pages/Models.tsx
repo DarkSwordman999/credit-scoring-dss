@@ -31,6 +31,17 @@ interface Mon {
   gini_ref: number | null;
   default_rate: number | null;
   alerts: string[];
+  pd_monitor?: {
+    n: number; n_matured_total: number; pd_mean: number | null; default_rate: number | null;
+    brier: number | null; adequate_sample: boolean; provenance: string;
+    calibration: { risk_class: string; n: number; pd_mean: number | null; default_rate: number | null; deviates: boolean }[];
+  } | null;
+  overrides?: {
+    n_final: number; n_comparable: number; n_override: number; rate: number | null;
+    n_commented_override: number; transitions: Record<string, number>;
+    issued_outcomes: Record<string, { n: number; bad: number; default_rate: number | null }>;
+    issued_period: string[]; as_of: string;
+  } | null;
 }
 
 /** Методика оценки: версии и мониторинг (ПР 7-8, «Обучить и опубликовать модель», «Мониторить качество модели»). */
@@ -50,7 +61,7 @@ export default function Models() {
       {published && (
         <Alert type="info" showIcon style={{ marginBottom: 16 }}
                message={`Действует версия ${published.version}: ${published.name}`}
-               description={`Опубликована ${d(published.published_at)}. На созревших кредитах: ROC AUC ${num(published.metrics.auc, 3)}, Gini ${num(published.metrics.gini, 3)}, KS ${num(published.metrics.ks, 3)} (выборка ${published.metrics.n ?? "—"}, дефолтов ${published.metrics.bad ?? "—"}). Требование ТЗ: ROC AUC не ниже 0,75.`} />
+               description={`Опубликована ${d(published.published_at)}. На созревших кредитах: ROC AUC ${num(published.metrics.auc, 3)}, Gini ${num(published.metrics.gini, 3)}, KS ${num(published.metrics.ks, 3)} (выборка ${published.metrics.n ?? "—"}, дефолтов ${published.metrics.bad ?? "—"}). Банковская валидность не подтверждена; показатели демо не являются банковскими. Требование ТЗ: ROC AUC не ниже 0,75.`} />
       )}
       <Card>
         <Tabs
@@ -80,7 +91,7 @@ export default function Models() {
                   <div className="toolbar">
                     <Typography.Text type="secondary">
                       PSI — сдвиг потока заявок относительно выборки, на которой проверялась версия (порог 0,25). Gini — качество на кредитах,
-                      созревших к концу месяца.
+                      созревших к концу месяца, при ретроспективной переоценке. Калибровка PD — по сохранённым прогнозам этой версии до выдачи. Разверните строку для анализа калибровки и решений.
                     </Typography.Text>
                     <span className="spacer" />
                     {can("risk_analyst") && (
@@ -110,7 +121,48 @@ export default function Models() {
                     </div>
                   )}
                   <Table<Mon> rowKey={(r) => `${r.period}-${r.version}`} size="small" loading={mon.loading} dataSource={mon.data || []}
-                    pagination={{ pageSize: 12 }} rowClassName={(r) => (r.alerts.length ? "row-alert" : "")}
+                    pagination={{ pageSize: 12 }}
+                    expandable={{ expandedRowRender: (r) => {
+                      const p = r.pd_monitor, o = r.overrides;
+                      const names: Record<string, string> = {
+                        approved_as_recommended: "Одобрено по рекомендации",
+                        approved_despite_reject: "Одобрено вопреки отказу",
+                        approved_other_override: "Одобрено с иной категорией",
+                      };
+                      return <div style={{ padding: 8 }}>
+                        <Typography.Title level={5}>Калибровка вероятности дефолта</Typography.Title>
+                        {p ? <>
+                          <Alert type="info" showIcon style={{ marginBottom: 8 }}
+                            message={p.provenance === "demo_or_mixed" ? "Демонстрационные или смешанные данные" : "Происхождение данных не подтверждено"}
+                            description="Это диагностика портфеля, а не индивидуальный доверительный интервал. Банковская валидность не подтверждена." />
+                          <Typography.Paragraph>
+                            Выборка {p.n} из {p.n_matured_total} созревших с признаками; средняя PD {pct(p.pd_mean)}, факт {pct(p.default_rate)}, Brier {num(p.brier, 4)}.
+                            {!p.adequate_sample && " Недостаточно наблюдений для вывода о качестве."}
+                          </Typography.Paragraph>
+                          <Table size="small" rowKey="risk_class" pagination={false} dataSource={p.calibration}
+                            columns={[
+                              {title:"Класс", dataIndex:"risk_class"}, {title:"Кредиты", dataIndex:"n"},
+                              {title:"PD прогноз", dataIndex:"pd_mean", render:v=>pct(v)},
+                              {title:"90+ факт", dataIndex:"default_rate", render:v=>pct(v)},
+                              {title:"Диагностика", dataIndex:"deviates", render:v=>v?<Tag color="orange">расхождение</Tag>:"—"},
+                            ]}/>
+                        </> : <Typography.Paragraph type="secondary">Старый отчёт. Пересчитайте для новых метрик.</Typography.Paragraph>}
+                        <Typography.Title level={5} style={{ marginTop: 16 }}>Решения специалистов и исходы</Typography.Title>
+                        {o ? <>
+                          <Typography.Paragraph>Отклонение категории решения от рекомендации: {o.n_override} из {o.n_comparable} сопоставимых ({pct(o.rate)}); финальных {o.n_final}. С комментарием: {o.n_commented_override}. Запросы документов и передача комитету исключены.</Typography.Paragraph>
+                          {Object.entries(o.transitions).map(([k,v])=><Tag key={k}>{k}: {v}</Tag>)}
+                          <Typography.Paragraph style={{ marginTop: 12 }}>Отдельная когорта выданных кредитов {o.issued_period.join(" — ")}, исходы на {o.as_of}. Отказы без выдачи не имеют наблюдаемого дефолта; сравнение не показывает причинный эффект override.</Typography.Paragraph>
+                          <Table size="small" rowKey="key" pagination={false}
+                            dataSource={Object.entries(o.issued_outcomes).map(([key,v])=>({key,...v}))}
+                            columns={[
+                              {title:"Группа", dataIndex:"key", render:v=>names[v] || v},
+                              {title:"Созревших", dataIndex:"n"}, {title:"90+", dataIndex:"bad"},
+                              {title:"Доля", dataIndex:"default_rate", render:v=>pct(v)},
+                            ]} />
+                        </> : <Typography.Paragraph type="secondary">Нет данных в старом отчёте.</Typography.Paragraph>}
+                      </div>;
+                    }}}
+                    rowClassName={(r) => (r.alerts.length ? "row-alert" : "")}
                     columns={[
                       { title: "Месяц", dataIndex: "period" },
                       { title: "Версия", dataIndex: "version", render: (v) => `v${v}` },
@@ -118,6 +170,9 @@ export default function Models() {
                       { title: "PSI", dataIndex: "psi", align: "right", render: (v) => num(v, 3) },
                       { title: "Созревших кредитов", dataIndex: "n_matured", align: "right" },
                       { title: "Gini", dataIndex: "gini", align: "right", render: (v) => num(v, 3) },
+                      { title: "PD (архив)", render: (_, r) => pct(r.pd_monitor?.pd_mean) },
+                      { title: "Brier", render: (_, r) => num(r.pd_monitor?.brier, 4) },
+                      { title: "Override", render: (_, r) => pct(r.overrides?.rate) },
                       { title: "Доля 90+", dataIndex: "default_rate", align: "right", render: (v) => pct(v) },
                       { title: "Оповещения", dataIndex: "alerts", render: (v: string[]) => (v.length ? v.join("; ") : "нет") },
                     ]} />

@@ -301,7 +301,8 @@ def card(db: Session, app: Application, user: User) -> dict:
 
 def _scoring_out(sr: ScoringResult) -> dict:
     feats = [{"name": k, "label": LABELS.get(k, k), "value": display(k, v)} for k, v in (sr.features or {}).items()]
-    return {"id": sr.id, "created_at": sr.created_at, "pd": sr.pd, "score": sr.score, "risk_class": sr.risk_class,
+    return {"id": sr.id, "created_at": sr.created_at, "pd": sr.pd, "pd_status": "bank_calibration_unverified" if sr.pd is not None else "not_scored",
+            "pd_interval": None, "score": sr.score, "risk_class": sr.risk_class,
             "pdn": sr.pdn, "stop_factors": sr.stop_factors, "factors": sr.factors, "features": feats,
             "recommendation": sr.recommendation, "recommendation_name": RECOMMENDATIONS[sr.recommendation],
             "rec_amount": float(sr.rec_amount) if sr.rec_amount is not None else None, "rec_term": sr.rec_term,

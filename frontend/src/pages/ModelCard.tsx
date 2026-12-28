@@ -213,7 +213,7 @@ export default function ModelCard() {
                            ]} />
                     {met.calibration.some((c: any) => c.deviates) && met.suggested_base_odds && (
                       <Alert type="warning" showIcon style={{ marginTop: 8 }}
-                             message={`Прогноз расходится с фактом. Чтобы средняя PD совпала с долей дефолтов, установите базовые шансы ${num(met.suggested_base_odds, 2)}:1 (сейчас ${params.base_odds}:1). Порядок заёмщиков и ROC AUC при этом не изменятся.`}
+                             message={`Прогноз расходится с фактом. Для подгонки на той же выборке предложены базовые шансы ${num(met.suggested_base_odds, 2)}:1 (сейчас ${params.base_odds}:1). Порядок заёмщиков и ROC AUC при этом не изменятся.`}
                              action={editable ? (
                                <Button size="small" onClick={() => {
                                  setParams({ ...params, base_odds: met.suggested_base_odds });
@@ -222,8 +222,10 @@ export default function ModelCard() {
                              ) : undefined} />
                     )}
                     <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-                      Если в системе загружены демонстрационные данные, они синтетические: проверка показывает, как
-                      работает механизм, а не качество методики на реальных заёмщиках.
+                      {met.provenance === "demo_or_mixed" ? "Демонстрационные или смешанные данные." : "Происхождение истории не подтверждено."} Банковское качество PD не валидировано.
+                      Временная проверка перекалибровки: {met.temporal_calibration?.status === "evaluated"
+                        ? `Brier до ${num(met.temporal_calibration.before.brier, 4)}, после ${num(met.temporal_calibration.after.brier, 4)}; ${met.temporal_calibration.n_fit} кредитов для подбора, ${met.temporal_calibration.n_test} для теста.`
+                        : "недостаточно независимых созревших когорт; либо отчёт старый."}
                     </Typography.Paragraph>
                   </>
                 )}

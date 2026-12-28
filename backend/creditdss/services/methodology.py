@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import appsettings, audit
 from ..errors import Conflict, DomainError, NotFound
-from ..models import Application, Loan, MonitoringReport, ScoringModel, ScoringResult, User
+from ..models import Application, AuditLog, Decision, Loan, MonitoringReport, ScoringModel, ScoringResult, User
 from ..scoring import metrics, scorecard
 from . import outcomes
 
@@ -65,7 +65,7 @@ def update_candidate(db: Session, user: User, m: ScoringModel, params: dict | No
     return m
 
 
-def matured_sample(db: Session, date_from: date | None = None, date_to: date | None = None,
+def matured_records(db: Session, date_from: date | None = None, date_to: date | None = None,
                    *, as_of: date | None = None):
     """Только подтверждённое полное окно 90+/12м, без неизвестных нулей и поздних признаков."""
     limit = as_of or date.today()
@@ -79,15 +79,121 @@ def matured_sample(db: Session, date_from: date | None = None, date_to: date | N
     if not rows:
         return []
     issued = {a.id: loan.issued_at for loan, a in rows}
+    decided = {a.id: a.decided_at for _, a in rows}
     ids = list(issued)
     feats = {}
     for chunk in range(0, len(ids), 500):
         part = ids[chunk:chunk + 500]
         for sr in (db.query(ScoringResult).filter(ScoringResult.application_id.in_(part))
                    .order_by(ScoringResult.created_at, ScoringResult.id).all()):
-            if sr.created_at.date() <= issued[sr.application_id]:
-                feats[sr.application_id] = sr.features
-    return [(feats[a.id], loan.max_dpd_12m >= 90) for loan, a in rows if a.id in feats and feats[a.id]]
+            aid = sr.application_id
+            # Same-day scores cannot be proven to precede issue without a decision timestamp.
+            if sr.created_at.date() <= issued[aid] and (
+                sr.created_at <= decided[aid] if decided[aid] is not None
+                else sr.created_at.date() < issued[aid]
+            ):
+                feats[aid] = sr
+    return [(loan, feats[a.id]) for loan, a in rows
+            if a.id in feats and feats[a.id].features]
+
+
+def matured_sample(db: Session, date_from: date | None = None, date_to: date | None = None,
+                   *, as_of: date | None = None):
+    return [(sr.features, loan.max_dpd_12m >= 90)
+            for loan, sr in matured_records(db, date_from, date_to, as_of=as_of)]
+
+
+def data_provenance(db: Session) -> str:
+    # A recorded demo seed proves contamination; its absence does NOT prove banking provenance.
+    demo = db.query(AuditLog.id).filter_by(entity="system", entity_id="demo").first()
+    return "demo_or_mixed" if demo else "unverified"
+
+
+def _calibration_summary(pds, bad, classes):
+    return {
+        "n": len(bad),
+        "bad": sum(bad),
+        "pd_mean": round(sum(pds) / len(pds), 4) if pds else None,
+        "default_rate": round(sum(bad) / len(bad), 4) if bad else None,
+        "brier": round(metrics.brier(pds, bad), 4) if pds else None,
+        "calibration": metrics.calibration(pds, bad, classes),
+        "adequate_sample": len(bad) >= MIN_SAMPLE and sum(bad) >= MIN_BAD and len(bad)-sum(bad) >= MIN_BAD,
+    }
+
+
+def temporal_calibration(params: dict, records: list, classes: list) -> dict:
+    """Intercept-only recalibration with a genuinely earlier, already observed training cohort.
+
+    Evaluate on later issued credits; no application-time features or outcomes after cutoff
+    may be used for fitting. The fitted parameter is evidence only, not silently published.
+    """
+    days = sorted({loan.issued_at for loan, _ in records})
+    if len(days) < 2:
+        return {"status": "insufficient_history"}
+    cutoff = days[len(days)*2//3]
+    fit = [(loan, sr) for loan, sr in records if loan.issued_at < cutoff and outcomes.known(loan, cutoff)]
+    test = [(loan, sr) for loan, sr in records if loan.issued_at >= cutoff]
+    def adequate(items):
+        bad = sum(loan.max_dpd_12m >= 90 for loan, _ in items)
+        return len(items) >= MIN_SAMPLE and bad >= MIN_BAD and len(items)-bad >= MIN_BAD
+    result = {"status": "insufficient_history", "cutoff": cutoff.isoformat(),
+              "n_fit": len(fit), "n_test": len(test)}
+    if not adequate(fit) or not adequate(test):
+        return result
+    rate = sum(loan.max_dpd_12m >= 90 for loan, _ in fit) / len(fit)
+    odds = scorecard.fit_base_odds(params, [scorecard.score(params, sr.features)[0] for _, sr in fit], rate)
+    if odds is None or odds <= 0:
+        return result
+    features = [sr.features for _, sr in test]
+    labels = [loan.max_dpd_12m >= 90 for loan, _ in test]
+    calibrated = {**params, "base_odds": odds}
+    return {**result, "status": "evaluated", "base_odds": odds,
+            "before": _calibration_summary(_pds(params, features), labels, classes),
+            "after": _calibration_summary(_pds(calibrated, features), labels, classes)}
+
+
+FINAL_DECISIONS = ("approve", "approve_changed", "reject")
+
+
+def _decision_summary(decisions):
+    comparable = [d for d in decisions if d.recommendation in FINAL_DECISIONS]
+    overridden = [d for d in comparable if d.recommendation != d.outcome]
+    transitions = {}
+    for d in overridden:
+        k = d.recommendation + " → " + d.outcome
+        transitions[k] = transitions.get(k, 0) + 1
+    return {"n_final": len(decisions), "n_comparable": len(comparable),
+            "n_override": len(overridden), "rate": round(len(overridden)/len(comparable), 4) if comparable else None,
+            "n_commented_override": sum(bool((d.comment or "").strip()) for d in overridden),
+            "transitions": transitions}
+
+
+def override_monitor(db: Session, start: datetime, end: datetime, lo: date, hi: date) -> dict:
+    """Categorical overrides only, one latest final decision per application; no PII/individual rankings."""
+    decisions = (db.query(Decision).filter(Decision.created_at >= start, Decision.created_at < end,
+                                          Decision.outcome.in_(FINAL_DECISIONS))
+                 .order_by(Decision.created_at, Decision.id).all())
+    final = list({d.application_id: d for d in decisions}.values())
+    # Outcome comparison is a distinct, historical issued-credit cohort, not recent decisions.
+    as_of = end.date()-timedelta(days=1)
+    pairs = (db.query(Loan, Decision).join(Decision, Decision.application_id == Loan.application_id)
+             .filter(Loan.issued_at >= lo, Loan.issued_at <= hi, Decision.outcome.in_(FINAL_DECISIONS))
+             .order_by(Decision.created_at, Decision.id).all())
+    issued = {loan.application_id: (loan, d) for loan, d in pairs
+              if d.created_at.date() <= loan.issued_at and outcomes.known(loan, as_of)}
+    buckets = {"approved_as_recommended": [0, 0], "approved_despite_reject": [0, 0],
+               "approved_other_override": [0, 0]}
+    for loan, d in issued.values():
+        if d.outcome == "reject" or d.recommendation not in FINAL_DECISIONS:
+            continue
+        key = ("approved_as_recommended" if d.outcome == d.recommendation else
+               "approved_despite_reject" if d.recommendation == "reject" else "approved_other_override")
+        buckets[key][0] += 1
+        buckets[key][1] += loan.max_dpd_12m >= 90
+    return {**_decision_summary(final),
+            "issued_outcomes": {k: {"n": n, "bad": bad, "default_rate": round(bad/n, 4) if n else None}
+                                for k, (n, bad) in buckets.items()},
+            "issued_period": [lo.isoformat(), hi.isoformat()], "as_of": as_of.isoformat()}
 
 
 def scored_features(db: Session, date_from: date | None, date_to: date | None) -> list[dict]:
@@ -106,7 +212,8 @@ def _pds(params: dict, features: list[dict]) -> list[float]:
 
 def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, date_to: date | None) -> dict:
     """С-13: метрики ROC AUC, Gini, KS на отложенной выборке созревших кредитов и сравнение с действующей версией."""
-    sample = matured_sample(db, date_from, date_to)
+    records = matured_records(db, date_from, date_to)
+    sample = [(sr.features, loan.max_dpd_12m >= 90) for loan, sr in records]
     bad = [b for _, b in sample]
     if len(sample) < MIN_SAMPLE or sum(bad) < MIN_BAD:
         raise DomainError(f"Недостаточный объём данных: созревших кредитов {len(sample)}, из них с дефолтом "
@@ -117,6 +224,9 @@ def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, d
            "checked_at": datetime.now().isoformat(timespec="seconds"), "outcome_coverage_verified": True,
            **metrics.evaluate(cand_pd, bad)}
     # калибровка: совпадает ли прогнозная PD с фактической долей дефолтов (AUC и Gini этого не показывают)
+    res["provenance"] = data_provenance(db)
+    res["bank_validation"] = False
+    res["temporal_calibration"] = temporal_calibration(m.params, records, appsettings.get(db, "risk_classes"))
     res["pd_mean"] = round(sum(cand_pd) / len(cand_pd), 4)
     res["brier"] = round(metrics.brier(cand_pd, bad), 4)
     res["calibration"] = metrics.calibration(cand_pd, bad, appsettings.get(db, "risk_classes"))
@@ -231,7 +341,17 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     psi = metrics.psi(reference, current) if current else None
 
     lo, hi = (start - timedelta(days=730)).date(), (end - timedelta(days=366)).date()
-    sample = [(f, b) for f, b in matured_sample(db, lo, hi, as_of=end.date()-timedelta(days=1))]
+    records = matured_records(db, lo, hi, as_of=end.date()-timedelta(days=1))
+    sample = [(sr.features, loan.max_dpd_12m >= 90) for loan, sr in records]
+    # Compare predictions of the deployed version before issuance (not rescoring).
+    actual = [(sr.pd, loan.max_dpd_12m >= 90) for loan, sr in records
+              if sr.model_id == m.id and not sr.fallback and sr.pd is not None]
+    pd_monitor = _calibration_summary([p for p, _ in actual], [b for _, b in actual],
+                                      appsettings.get(db, "risk_classes"))
+    pd_monitor["n_matured_total"] = len(records)
+    pd_monitor["provenance"] = data_provenance(db)
+    pd_monitor["bank_validation"] = False
+    overrides = override_monitor(db, start, end, lo, hi)
     gini = None
     dr = None
     if sample:
@@ -246,10 +366,13 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     if gini is not None and gini_ref and (gini_ref - gini) / gini_ref > float(st["gini_drop_alert"]):
         alerts.append(f"Gini снизился с {gini_ref:.3f} до {gini:.3f} (более чем на "
                       f"{float(st['gini_drop_alert']) * 100:.0f} %): рассмотрите пересмотр методики")
+    if pd_monitor["adequate_sample"] and any(c["deviates"] for c in pd_monitor["calibration"]):
+        alerts.append("Калибровка PD: наблюдаемая доля 90+ отличается от прогнозной в отдельных классах; нужна проверка")
     db.query(MonitoringReport).filter_by(period=period, model_id=m.id).delete()
     rep = MonitoringReport(period=period, model_id=m.id, n_scored=len(current), psi=psi, n_matured=len(sample),
                            gini=gini, gini_ref=gini_ref, default_rate=dr, alerts=alerts,
-                           details={"matured_issued": [lo.isoformat(), hi.isoformat()], "version": m.version})
+                           details={"matured_issued": [lo.isoformat(), hi.isoformat()], "version": m.version,
+                                    "pd_monitor": pd_monitor, "overrides": overrides})
     db.add(rep)
     audit.log(db, user, f"Мониторинг методики за {period}", "model", m.version,
               {"PSI": [None, psi], "Gini": [None, gini], "оповещений": [None, len(alerts)]})
