@@ -59,7 +59,7 @@ services:
     depends_on: { api: { condition: service_healthy } }
     environment:
       <<: *env
-    command: ["uvicorn", "creditdss.scoring_service:app", "--host", "0.0.0.0", "--port", "8001", "--timeout-keep-alive", "65", "--no-proxy-headers"]
+    command: ["uvicorn", "creditdss.scoring_service:app", "--no-access-log", "--host", "0.0.0.0", "--port", "8001", "--timeout-keep-alive", "65", "--no-proxy-headers"]
 
   scheduler:
     build: { context: .., dockerfile: deploy/Dockerfile.backend }

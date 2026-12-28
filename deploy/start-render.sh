@@ -20,5 +20,5 @@ with db.session() as session:
 PYTHON
 
 unset CREDITDSS_ADMIN_PASSWORD
-exec uvicorn creditdss.main:app --host 0.0.0.0 --port "${PORT:-10000}" --proxy-headers \
+exec uvicorn creditdss.main:app --no-access-log --host 0.0.0.0 --port "${PORT:-10000}" --proxy-headers \
     --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" --timeout-keep-alive "${UVICORN_TIMEOUT_KEEP_ALIVE:-65}"

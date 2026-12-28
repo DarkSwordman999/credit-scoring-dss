@@ -6,6 +6,7 @@
 Сервис рассчитан на внутреннюю сеть; CREDITDSS_SCORING_KEY задаёт ключ, без которого запросы отклоняются.
 """
 import hmac
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
@@ -15,9 +16,21 @@ from . import __version__, db
 from .config import get_settings
 from .errors import DomainError
 from .services import scoring_client
+from .operational_logging import OperationalLoggingMiddleware, configure_logging, emit
+
+
+@asynccontextmanager
+async def lifespan(app):
+    configure_logging()
+    emit("service.started", component="scoring")
+    try:
+        yield
+    finally:
+        emit("service.stopped", component="scoring")
 
 app = FastAPI(title="СППР «Кредитный скоринг» — сервис скоринга", version=__version__,
-              docs_url="/docs", openapi_url="/openapi.json")
+              docs_url="/docs", openapi_url="/openapi.json", lifespan=lifespan)
+app.add_middleware(OperationalLoggingMiddleware, component="scoring")
 
 
 class ScoreIn(BaseModel):

@@ -1,6 +1,7 @@
 """Планировщик задач: повторные запросы в БКИ и АБС (С-3), ежемесячный мониторинг методики (С-15),
 ежедневная резервная копия БД (Н-1)."""
 import logging
+from time import perf_counter
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -9,6 +10,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from . import audit, db
 from .config import get_settings
+from .operational_logging import configure_logging, emit
 
 log = logging.getLogger("creditdss.scheduler")
 
@@ -16,17 +18,26 @@ log = logging.getLogger("creditdss.scheduler")
 def _job(name: str, mode: str = "immediate"):
     def wrap(fn):
         def run():
+            begun = perf_counter()
             s = db.session(mode)
             try:
                 msg = fn(s)
                 if msg:
                     audit.integration(s, "scheduler", f"{name}: {msg}")
                 s.commit()
+                emit("job.completed", component="scheduler", job=fn.__name__,
+                     duration_ms=round((perf_counter() - begun) * 1000, 3))
             except Exception as e:  # задача не должна ронять планировщик
                 s.rollback()
-                audit.integration(s, "scheduler", f"{name}: ошибка {e}", status="error")
-                s.commit()
-                log.exception(name)
+                emit("job.failed", level=logging.ERROR, component="scheduler", job=fn.__name__,
+                     error_type=type(e).__name__, duration_ms=round((perf_counter() - begun) * 1000, 3))
+                try:
+                    audit.integration(s, "scheduler", f"{name}: ошибка {type(e).__name__}", status="error")
+                    s.commit()
+                except Exception as audit_error:
+                    s.rollback()
+                    emit("job.audit_failed", level=logging.ERROR, component="scheduler", job=fn.__name__,
+                         error_type=type(audit_error).__name__)
             finally:
                 s.close()
         run.__name__ = name
@@ -65,6 +76,7 @@ def _add_jobs(sched) -> None:
 
 def start(paused: bool = False) -> BackgroundScheduler:
     """Планировщик внутри веб-сервера (однопроцессная установка, Windows-версия)."""
+    configure_logging()
     sched = BackgroundScheduler(timezone=get_settings().timezone)
     _add_jobs(sched)
     sched.start(paused=paused)
@@ -73,8 +85,8 @@ def start(paused: bool = False) -> BackgroundScheduler:
 
 def run_forever() -> None:
     """Отдельный процесс-планировщик (docker-compose, сервис scheduler)."""
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     sched = BlockingScheduler(timezone=get_settings().timezone)
     _add_jobs(sched)
-    log.info("планировщик запущен: %s", ", ".join(j.id for j in sched.get_jobs()))
+    emit("service.started", component="scheduler")
     sched.start()

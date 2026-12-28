@@ -22,4 +22,4 @@ VOLUME /data
 EXPOSE 8000 8001
 
 # миграции применяются при старте; планировщик и сервис скоринга — отдельными сервисами
-CMD ["sh", "-c", "creditdss init-db --admin-password \"${CREDITDSS_ADMIN_PASSWORD:-admin}\" && exec uvicorn creditdss.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --timeout-keep-alive \"${UVICORN_TIMEOUT_KEEP_ALIVE:-65}\""]
+CMD ["sh", "-c", "creditdss init-db --admin-password \"${CREDITDSS_ADMIN_PASSWORD:-admin}\" && exec uvicorn creditdss.main:app --no-access-log --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --timeout-keep-alive \"${UVICORN_TIMEOUT_KEEP_ALIVE:-65}\""]

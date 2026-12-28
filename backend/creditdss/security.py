@@ -13,10 +13,10 @@ from fastapi.security import OAuth2PasswordBearer
 from .config import get_settings
 from .db import session as db_session
 from .models import User
+from .operational_logging import emit
 
 _ITER = 200_000
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
-log = logging.getLogger("creditdss.security")
 
 
 def hash_password(password: str) -> str:
@@ -47,8 +47,8 @@ def ldap_bind(login: str, password: str) -> bool:
         ok = conn.bind()
         conn.unbind()
         return bool(ok)
-    except Exception:  # каталог недоступен — пробуем локальный пароль
-        log.exception("LDAP")
+    except Exception as e:  # каталог недоступен — пробуем локальный пароль
+        emit("integration.failed", level=logging.WARNING, component="ldap", error_type=type(e).__name__)
         return False
 
 
