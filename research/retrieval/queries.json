@@ -1,0 +1,234 @@
+[
+  {
+    "id": "ru01",
+    "language": "ru",
+    "query": "Что происходит, если бюро кредитных историй временно не отвечает?",
+    "relevant": [
+      [
+        "docs/INTEGRATION.md",
+        "Бюро кредитных историй (С-3)"
+      ]
+    ]
+  },
+  {
+    "id": "ru02",
+    "language": "ru",
+    "query": "Как ограничить злоупотребление попытками входа?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Ограничение попыток входа"
+      ]
+    ]
+  },
+  {
+    "id": "ru03",
+    "language": "ru",
+    "query": "Какие записи необходимо защитить от раскрытия посторонним?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Персональные данные (Б-1, 152-ФЗ)"
+      ]
+    ]
+  },
+  {
+    "id": "ru04",
+    "language": "ru",
+    "query": "Можно ли восстановить информацию из резервной копии?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Резервное копирование (Н-1)"
+      ]
+    ]
+  },
+  {
+    "id": "ru05",
+    "language": "ru",
+    "query": "Как система оценивает риск ухудшения качества модели со временем?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Мониторинг (С-15)"
+      ]
+    ]
+  },
+  {
+    "id": "ru06",
+    "language": "ru",
+    "query": "Какая методика применяется при отказе отдельного вычислительного сервиса?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Резервная методика"
+      ],
+      [
+        "docs/INTEGRATION.md",
+        "Сервис скоринга (А-1, И-2)"
+      ]
+    ]
+  },
+  {
+    "id": "ru07",
+    "language": "ru",
+    "query": "Что должна сделать сотрудница при поступлении новой анкеты заёмщика?",
+    "relevant": [
+      [
+        "docs/USER_GUIDE.md",
+        "Кредитный специалист"
+      ]
+    ]
+  },
+  {
+    "id": "ru08",
+    "language": "ru",
+    "query": "Как риск-аналитику проверить новую версию оценки на исторических кредитах?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Проверка на истории (С-13)"
+      ],
+      [
+        "docs/USER_GUIDE.md",
+        "Риск-аналитик"
+      ]
+    ]
+  },
+  {
+    "id": "ru09",
+    "language": "ru",
+    "query": "Где описано ограничение параллельных вычислений и независимые SQL-сессии?",
+    "relevant": [
+      [
+        "docs/PARALLEL_SCORING.md",
+        "Конкурентный пакетный скоринг"
+      ]
+    ]
+  },
+  {
+    "id": "ru10",
+    "language": "ru",
+    "query": "Как просматривать технические события сервера, не раскрывая данные заявок?",
+    "relevant": [
+      [
+        "docs/LOGGING.md",
+        "Формат и наблюдение"
+      ],
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Журналы"
+      ]
+    ]
+  },
+  {
+    "id": "en11",
+    "language": "en",
+    "query": "How does the system connect to an external directory for user authentication?",
+    "relevant": [
+      [
+        "docs/INTEGRATION.md",
+        "Служба каталогов (В-1)"
+      ]
+    ]
+  },
+  {
+    "id": "en12",
+    "language": "en",
+    "query": "Where are API operations and integration endpoints documented?",
+    "relevant": [
+      [
+        "docs/INTEGRATION.md",
+        "REST API (И-1)"
+      ]
+    ]
+  },
+  {
+    "id": "en13",
+    "language": "en",
+    "query": "How can the administrator start the multi-service deployment with containers?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Docker Compose"
+      ]
+    ]
+  },
+  {
+    "id": "en14",
+    "language": "en",
+    "query": "What are the roles and authorization restrictions for credit employees?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Пользователи и роли (С-17)"
+      ]
+    ]
+  },
+  {
+    "id": "en15",
+    "language": "en",
+    "query": "How is a risk score computed from a borrower dossier?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Что считает система"
+      ]
+    ]
+  },
+  {
+    "id": "en16",
+    "language": "en",
+    "query": "How does a loan reviewer make a decision within their assigned limit?",
+    "relevant": [
+      [
+        "docs/USER_GUIDE.md",
+        "Андеррайтер"
+      ]
+    ]
+  },
+  {
+    "id": "en17",
+    "language": "en",
+    "query": "How does the department head decide a case outside the ordinary authority limit?",
+    "relevant": [
+      [
+        "docs/USER_GUIDE.md",
+        "Руководитель кредитного отдела"
+      ]
+    ]
+  },
+  {
+    "id": "en18",
+    "language": "en",
+    "query": "What is the measured local batch scoring throughput?",
+    "relevant": [
+      [
+        "docs/PARALLEL_SCORING.md",
+        "Локальный нагрузочный прогон"
+      ]
+    ]
+  },
+  {
+    "id": "en19",
+    "language": "en",
+    "query": "How do I enable the isolated machine learning variant locally?",
+    "relevant": [
+      [
+        "docs/editions-and-ml.md",
+        "Включение ML локально"
+      ]
+    ]
+  },
+  {
+    "id": "en20",
+    "language": "en",
+    "query": "Which routine background operations run on a schedule?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Планировщик"
+      ]
+    ]
+  }
+]

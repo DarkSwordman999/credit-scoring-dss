@@ -1,0 +1,116 @@
+[
+  {
+    "id": "holdout-ru-01",
+    "language": "ru",
+    "query": "Где объясняется, почему результат является именно рекомендацией, а не автоматическим одобрением?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Что считает система"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-ru-02",
+    "language": "ru",
+    "query": "Каким образом контролируется качество использования действующих правил после запуска?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Мониторинг (С-15)"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-ru-03",
+    "language": "ru",
+    "query": "Как настроить резервное копирование при работе с базой?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Резервное копирование (Н-1)"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-ru-04",
+    "language": "ru",
+    "query": "Как повторно отправить запрос к кредитной истории при сбое?",
+    "relevant": [
+      [
+        "docs/INTEGRATION.md",
+        "Бюро кредитных историй (С-3)"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-ru-05",
+    "language": "ru",
+    "query": "Что означает независимая оценка нескольких заявок и как ограничено число одновременно обрабатываемых?",
+    "relevant": [
+      [
+        "docs/PARALLEL_SCORING.md",
+        "Конкурентный пакетный скоринг"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-en-06",
+    "language": "en",
+    "query": "Which operations are performed by the risk analyst when preparing a methodology?",
+    "relevant": [
+      [
+        "docs/USER_GUIDE.md",
+        "Риск-аналитик"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-en-07",
+    "language": "en",
+    "query": "Where are the internal banking-system integration details described?",
+    "relevant": [
+      [
+        "docs/INTEGRATION.md",
+        "АБС Банка (С-4)"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-en-08",
+    "language": "en",
+    "query": "What runtime events are recorded without exposing request data?",
+    "relevant": [
+      [
+        "docs/LOGGING.md",
+        "Формат и наблюдение"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-en-09",
+    "language": "en",
+    "query": "How is a score computed if the dedicated microservice is unavailable?",
+    "relevant": [
+      [
+        "docs/METHODOLOGY.md",
+        "Резервная методика"
+      ],
+      [
+        "docs/INTEGRATION.md",
+        "Сервис скоринга (А-1, И-2)"
+      ]
+    ]
+  },
+  {
+    "id": "holdout-en-10",
+    "language": "en",
+    "query": "Where are limits on unsuccessful authentication attempts described?",
+    "relevant": [
+      [
+        "docs/ADMIN_GUIDE.md",
+        "Ограничение попыток входа"
+      ]
+    ]
+  }
+]

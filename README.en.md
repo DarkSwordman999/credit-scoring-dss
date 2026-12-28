@@ -125,3 +125,7 @@ Bounded internal batch endpoint, independent database sessions and partial-error
 ### Operational logging
 
 Structured API and scheduler events, request IDs and privacy-safe route templates: [format and verification (Russian)](docs/LOGGING.md).
+
+### Documentation retrieval
+
+[Isolated PostgreSQL + pgvector: methodology, measured results and limits (Russian)](research/retrieval/README.md).
