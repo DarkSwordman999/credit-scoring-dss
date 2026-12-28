@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+os.environ.setdefault("CREDITDSS_RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("CREDITDSS_SCHEDULER_ENABLED", "false")
 
 from creditdss import db, migrate  # noqa: E402

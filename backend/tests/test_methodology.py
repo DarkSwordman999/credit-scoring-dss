@@ -1,6 +1,7 @@
 """Методика оценки: проверка на истории (С-13), утверждение и публикация (С-14), откат, мониторинг (С-15);
 отчёты (С-16), обмен с АБС, резервные копии (Н-1), демо-данные."""
 import copy
+from datetime import date
 
 import pytest
 
@@ -115,7 +116,7 @@ def test_analyst_report_masks_names(client, login):
 
 def test_abs_loan_servicing(client, session):
     loan = session.query(Loan).filter_by(status="active").first()
-    body = {"loans": [{"contract_number": loan.contract_number, "status": "default", "max_dpd_12m": 95},
+    body = {"loans": [{"contract_number": loan.contract_number, "status": "default", "max_dpd_12m": 95, "outcome_observed_through": date.today().isoformat()},
                       {"contract_number": "нет-такого", "status": "closed", "max_dpd_12m": 0}]}
     assert client.post("/api/integration/abs/loans", json=body).status_code == 401
     r = client.post("/api/integration/abs/loans", json=body, headers={"X-API-Key": "abs-demo-key"})

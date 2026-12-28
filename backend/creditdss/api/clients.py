@@ -1,7 +1,7 @@
 """Реестр заёмщиков: клиенты, их заявки, решения и кредиты (досье клиента, ПР 3 — «Сформировать досье заёмщика»)."""
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
@@ -27,22 +27,25 @@ def _passport(c: Client, masked: bool) -> str:
 
 
 @router.get("", summary="Список заёмщиков с числом заявок и кредитов")
-def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, page: int = 1, size: int = 50,
+def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, page: int = Query(1, ge=1, le=1000), size: int = Query(50, ge=1, le=100),
                  user: User = Depends(VIEW), db: Session = Depends(get_db)):
+    scope = Application.officer_id == user.id if user.role == "credit_officer" else True
     apps = (db.query(Application.client_id.label("cid"), func.count(Application.id).label("apps"),
                      func.sum(case((Application.status == "rejected", 1), else_=0)).label("rejected"),
                      func.sum(case((Application.status.in_(("approved", "issued")), 1), else_=0)).label("approved"),
                      func.max(Application.created_at).label("last_at"))
-            .group_by(Application.client_id).subquery())
+            .filter(scope).group_by(Application.client_id).subquery())
     loans = (db.query(Application.client_id.label("cid"), func.count(Loan.id).label("loans"),
                       func.sum(case((Loan.status == "active", Loan.amount), else_=0)).label("active_amount"),
                       func.sum(case((Loan.status == "active", 1), else_=0)).label("active"),
                       func.sum(case((Loan.status == "default", 1), else_=0)).label("defaults"),
                       func.max(Loan.max_dpd_12m).label("max_dpd"))
-             .join(Loan, Loan.application_id == Application.id).group_by(Application.client_id).subquery())
+             .join(Loan, Loan.application_id == Application.id).filter(scope).group_by(Application.client_id).subquery())
     query = (db.query(Client, apps.c.apps, apps.c.rejected, apps.c.approved, apps.c.last_at, loans.c.loans,
                       loans.c.active, loans.c.active_amount, loans.c.defaults, loans.c.max_dpd)
              .outerjoin(apps, apps.c.cid == Client.id).outerjoin(loans, loans.c.cid == Client.id))
+    if user.role == "credit_officer":
+        query = query.filter(apps.c.apps > 0)
     if q.strip():
         like = f"%{q.strip()}%"
         query = query.filter(or_(Client.last_name.ilike(like), Client.first_name.ilike(like),
@@ -52,7 +55,6 @@ def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, p
     if overdue:
         query = query.filter(or_(loans.c.max_dpd > 0, loans.c.defaults > 0))
     total = query.count()
-    size = max(1, min(size, 200))
     rows = (query.order_by(apps.c.last_at.desc().nullslast(), Client.id.desc())
             .offset((max(page, 1) - 1) * size).limit(size).all())
     masked = _mask(user)
@@ -74,11 +76,16 @@ def client_card(client_id: int, user: User = Depends(VIEW), db: Session = Depend
     if c is None:
         raise NotFound("Клиент не найден")
     masked = _mask(user)
-    apps = db.query(Application).filter_by(client_id=c.id).order_by(Application.created_at.desc()).all()
+    query = db.query(Application).filter_by(client_id=c.id)
+    if user.role == "credit_officer":
+        query = query.filter(Application.officer_id == user.id)
+    apps = query.order_by(Application.created_at.desc()).all()
+    if user.role == "credit_officer" and not apps:
+        raise NotFound("Клиент не найден")
     scor, decs, loans = latest_by_app(db, apps)
-    emp = db.query(Employment).filter_by(client_id=c.id).order_by(Employment.id.desc()).first()
+    emp = apps[0].employment if user.role == "credit_officer" else db.query(Employment).filter_by(client_id=c.id).order_by(Employment.id.desc()).first()
     rep = (db.query(CreditReport).join(Application, Application.id == CreditReport.application_id)
-           .filter(Application.client_id == c.id).order_by(CreditReport.received_at.desc()).first())
+           .filter(Application.id.in_([a.id for a in apps])).order_by(CreditReport.received_at.desc()).first())
     loan_rows = []
     for a in apps:
         ln = loans.get(a.id)
@@ -86,7 +93,7 @@ def client_card(client_id: int, user: User = Depends(VIEW), db: Session = Depend
             loan_rows.append({"id": ln.id, "application_id": a.id, "application_number": a.number,
                               "contract_number": ln.contract_number, "product": a.product.name,
                               "issued_at": ln.issued_at, "amount": float(ln.amount), "term_months": ln.term_months,
-                              "rate": ln.rate, "status": ln.status, "max_dpd_12m": ln.max_dpd_12m})
+                              "rate": ln.rate, "status": ln.status, "max_dpd_12m": ln.max_dpd_12m, "outcome_observed_through": ln.outcome_observed_through})
     items = [_list_item(a, scor.get(a.id), masked, decs.get(a.id), loans.get(a.id)) for a in apps]
     audit.log(db, user, "Просмотр карточки клиента", "client", c.id)
     db.commit()

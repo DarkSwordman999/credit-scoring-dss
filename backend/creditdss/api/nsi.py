@@ -4,6 +4,7 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends
+from ..request_limits import InputModel
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -23,7 +24,7 @@ POLICY = require("risk_analyst", "admin")
 
 # ---------------------------------------------------------------- продукты
 
-class ProductIn(BaseModel):
+class ProductIn(InputModel):
     name: str = Field(min_length=1, max_length=200)
     min_amount: float = Field(gt=0)
     max_amount: float = Field(gt=0)
@@ -77,7 +78,7 @@ def update_product(pid: int, body: ProductIn, user: User = Depends(ADMIN), db: S
 
 # ---------------------------------------------------------------- стоп-факторы
 
-class StopFactorIn(BaseModel):
+class StopFactorIn(InputModel):
     code: str = Field(min_length=1, max_length=20)
     description: str = Field(min_length=1, max_length=300)
     rule: str
@@ -137,7 +138,7 @@ def update_sf(sid: int, body: StopFactorIn, user: User = Depends(POLICY), db: Se
 
 # ---------------------------------------------------------------- матрица условий и классы риска
 
-class RuleIn(BaseModel):
+class RuleIn(InputModel):
     risk_class: str = Field(min_length=1, max_length=1)
     pdn_from: float = Field(ge=0)
     pdn_to: float = Field(gt=0)
@@ -154,7 +155,7 @@ def conditions(user: User = Depends(current_user), db: Session = Depends(get_db)
                       for r in db.query(ConditionRule).order_by(ConditionRule.risk_class, ConditionRule.pdn_from)]}
 
 
-class ConditionsIn(BaseModel):
+class ConditionsIn(InputModel):
     classes: list[list] | None = None
     rules: list[RuleIn]
 
@@ -192,7 +193,7 @@ def save_conditions(body: ConditionsIn, user: User = Depends(POLICY), db: Sessio
 
 # ---------------------------------------------------------------- стоп-лист
 
-class StopListIn(BaseModel):
+class StopListIn(InputModel):
     source: Literal["invalid_passport", "rosfin", "internal"]
     passport_series: str = ""
     passport_number: str = ""

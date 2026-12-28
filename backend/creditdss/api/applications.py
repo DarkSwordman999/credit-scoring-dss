@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
+from ..request_limits import InputModel
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -31,13 +32,13 @@ VIEW = require(*STAFF)
 ALLOWED_TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}
 
 
-class ClientIn(BaseModel):
+class ClientIn(InputModel):
     last_name: str = Field(min_length=1, max_length=100)
     first_name: str = Field(min_length=1, max_length=100)
     middle_name: str = Field(default="", max_length=100)
     birth_date: date
-    passport_series: str = Field(min_length=4, max_length=4)
-    passport_number: str = Field(min_length=6, max_length=6)
+    passport_series: str = Field(pattern=r"^[0-9]{4}$")
+    passport_number: str = Field(pattern=r"^[0-9]{6}$")
     passport_issued: date | None = None
     citizenship: str = "РФ"
     reg_address: str = ""
@@ -45,17 +46,17 @@ class ClientIn(BaseModel):
     email: str = ""
 
 
-class EmploymentIn(BaseModel):
+class EmploymentIn(InputModel):
     employment_type: Literal["employee", "self_employed", "pensioner", "unemployed"] = "employee"
     employer: str = ""
     position: str = ""
     experience_months: int = Field(default=0, ge=0, le=900)
-    income_confirmed: float = Field(default=0, ge=0)
+    income_confirmed: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
-class AppFieldsIn(BaseModel):
+class AppFieldsIn(InputModel):
     product_id: int
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, allow_inf_nan=False)
     term_months: int = Field(gt=0, le=600)
     purpose: str = ""
     channel: Literal["office", "online"] = "office"
@@ -65,20 +66,20 @@ class AppFieldsIn(BaseModel):
     housing: Literal["own", "mortgage", "rent", "parents"] = "own"
 
 
-class ConsentIn(BaseModel):
+class ConsentIn(InputModel):
     kind: Literal["pd", "bki"]
     signed_at: date
     valid_until: date
 
 
-class ApplicationIn(BaseModel):
+class ApplicationIn(InputModel):
     client: ClientIn
     employment: EmploymentIn
     application: AppFieldsIn
-    consents: list[ConsentIn] = []
+    consents: list[ConsentIn] = Field(default_factory=list, max_length=2)
 
 
-class DecisionIn(BaseModel):
+class DecisionIn(InputModel):
     outcome: Literal["approve", "approve_changed", "reject", "docs"]
     amount: float | None = None
     term_months: int | None = None
@@ -86,13 +87,13 @@ class DecisionIn(BaseModel):
     comment: str = ""
 
 
-class CommentIn(BaseModel):
+class CommentIn(InputModel):
     comment: str = ""
 
 
-def _get(db: Session, app_id: int) -> Application:
+def _get(db: Session, app_id: int, user: User) -> Application:
     app = db.get(Application, app_id)
-    if app is None:
+    if app is None or (user.role == "credit_officer" and app.officer_id != user.id):
         raise NotFound("Заявка не найдена")
     return app
 
@@ -116,11 +117,11 @@ def actions(user: User, app: Application) -> list[str]:
         if s == "draft":
             out += ["edit", "register", "upload", "refuse"]
         if s in ("registered", "collecting"):
-            out += ["collect"]
+            out += ["collect", "refuse"]
         if s == "docs_required":
-            out += ["upload", "return"]
+            out += ["upload", "return", "refuse"]
         if s in ("review", "committee"):
-            out += ["upload"]
+            out += ["upload", "refuse"]
         if s == "approved":
             out += ["issue", "refuse"]
     if r == "underwriter" and s == "review":
@@ -159,7 +160,7 @@ def latest_by_app(db: Session, apps: list[Application]) -> tuple[dict, dict, dic
 
 @router.get("", summary="Список заявок с отбором")
 def list_applications(status: list[str] | None = Query(default=None), q: str = "", date_from: date | None = None,
-                      date_to: date | None = None, mine: bool = False, page: int = 1, size: int = 50,
+                      date_to: date | None = None, mine: bool = False, page: int = Query(1, ge=1, le=1000), size: int = Query(50, ge=1, le=100),
                       product_id: int | None = None, risk_class: list[str] | None = Query(default=None),
                       user: User = Depends(VIEW), db: Session = Depends(get_db)):
     query = db.query(Application).join(Client, Client.id == Application.client_id)
@@ -180,10 +181,9 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
         query = query.filter(Application.created_at >= datetime.combine(date_from, datetime.min.time()))
     if date_to:
         query = query.filter(Application.created_at <= datetime.combine(date_to, datetime.max.time()))
-    if mine and user.role == "credit_officer":
+    if user.role == "credit_officer":
         query = query.filter(Application.officer_id == user.id)
     total = query.count()
-    size = max(1, min(size, 200))
     apps = query.order_by(Application.created_at.desc()).offset((max(page, 1) - 1) * size).limit(size).all()
     scor, decs, loans = latest_by_app(db, apps)
     return {"total": total, "items": [_list_item(a, scor.get(a.id), _mask(user), decs.get(a.id), loans.get(a.id))
@@ -203,7 +203,9 @@ def find_client(passport_series: str, passport_number: str, user: User = Depends
                                    passport_number=passport_number.strip()).first()
     if c is None:
         return None
-    apps = db.query(Application).filter_by(client_id=c.id).order_by(Application.created_at.desc()).limit(10).all()
+    apps = db.query(Application).filter_by(client_id=c.id, officer_id=user.id).order_by(Application.created_at.desc()).limit(10).all()
+    if not apps:
+        return None
     return {"client": _client_out(c, False),
             "applications": [{"id": a.id, "number": a.number, "created_at": a.created_at,
                               "status_name": STATUSES[a.status], "amount": float(a.amount)} for a in apps]}
@@ -271,7 +273,7 @@ def card(db: Session, app: Application, user: User) -> dict:
                       for d in db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()],
         "loan": None if loan is None else {"contract_number": loan.contract_number, "issued_at": loan.issued_at,
                                            "amount": float(loan.amount), "term_months": loan.term_months,
-                                           "rate": loan.rate, "status": loan.status, "max_dpd_12m": loan.max_dpd_12m},
+                                           "rate": loan.rate, "status": loan.status, "max_dpd_12m": loan.max_dpd_12m, "outcome_observed_through": loan.outcome_observed_through},
         "notifications": [{"channel": n.channel, "recipient": "***" if masked else n.recipient, "text": n.text,
                            "created_at": n.created_at}
                           for n in db.query(Notification).filter_by(application_id=app.id).all()],
@@ -302,34 +304,34 @@ def create(body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Dep
 
 @router.get("/{app_id}", summary="Карточка заявки: досье, оценка, факторы, решения")
 def get_card(app_id: int, user: User = Depends(VIEW), db: Session = Depends(get_db)):
-    return card(db, _get(db, app_id), user)
+    return card(db, _get(db, app_id, user), user)
 
 
 @router.put("/{app_id}", summary="Изменить черновик заявки")
 def update(app_id: int, body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
     svc.ensure_product(db, body.application.product_id)
-    app = svc.update_draft(db, user, _get(db, app_id), body.model_dump())
+    app = svc.update_draft(db, user, _get(db, app_id, user), body.model_dump())
     db.commit()
     return card(db, app, user)
 
 
 @router.post("/{app_id}/register", summary="Зарегистрировать заявку и собрать данные (С-1, С-2)")
 def register(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = svc.register(db, user, _get(db, app_id))
+    app = svc.register(db, user, _get(db, app_id, user))
     db.commit()
     return card(db, app, user)
 
 
 @router.post("/{app_id}/collect", summary="Повторить запрос в БКИ и АБС")
 def collect(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = svc.collect(db, _get(db, app_id), user, manual=True)
+    app = svc.collect(db, _get(db, app_id, user), user, manual=True)
     db.commit()
     return card(db, app, user)
 
 
 @router.post("/{app_id}/rescore", summary="Пересчитать оценку")
 def rescore(app_id: int, user: User = Depends(require("underwriter")), db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     svc.rescore(db, user, app)
     db.commit()
     return card(db, app, user)
@@ -338,7 +340,7 @@ def rescore(app_id: int, user: User = Depends(require("underwriter")), db: Sessi
 @router.post("/{app_id}/decision", summary="Решение андеррайтера (С-11, С-12)")
 def decision(app_id: int, body: DecisionIn, user: User = Depends(require("underwriter")),
              db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     svc.decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment)
     db.commit()
     return card(db, app, user)
@@ -346,7 +348,7 @@ def decision(app_id: int, body: DecisionIn, user: User = Depends(require("underw
 
 @router.post("/{app_id}/committee", summary="Решение кредитного комитета")
 def committee(app_id: int, body: DecisionIn, user: User = Depends(require("head")), db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     if body.outcome == "docs":
         raise DomainError("Кредитный комитет принимает решение: одобрить или отказать")
     svc.committee_decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment)
@@ -356,22 +358,22 @@ def committee(app_id: int, body: DecisionIn, user: User = Depends(require("head"
 
 @router.post("/{app_id}/return", summary="Документы получены — вернуть на рассмотрение")
 def return_to_review(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = svc.return_to_review(db, user, _get(db, app_id))
+    app = svc.return_to_review(db, user, _get(db, app_id, user))
     db.commit()
     return card(db, app, user)
 
 
 @router.post("/{app_id}/issue", summary="Кредит выдан (передача в АБС)")
 def issue(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     svc.issue(db, user, app)
     db.commit()
     return card(db, app, user)
 
 
-@router.post("/{app_id}/refuse", summary="Закрыть черновик или зафиксировать отказ клиента")
+@router.post("/{app_id}/refuse", summary="Закрыть незавершённую заявку по отказу клиента")
 def refuse(app_id: int, body: CommentIn, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = svc.client_refused(db, user, _get(db, app_id), body.comment)
+    app = svc.client_refused(db, user, _get(db, app_id, user), body.comment)
     db.commit()
     return card(db, app, user)
 
@@ -379,7 +381,7 @@ def refuse(app_id: int, body: CommentIn, user: User = Depends(OFFICER), db: Sess
 @router.post("/{app_id}/documents", summary="Прикрепить копию документа (PDF, JPG, PNG, до 20 МБ)")
 async def upload(app_id: int, kind: str = Form(...), file: UploadFile = File(...), user: User = Depends(OFFICER),
                  db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     if "upload" not in actions(user, app):
         raise Conflict("В этом состоянии заявки документы не прикрепляются")
     ext = ALLOWED_TYPES.get(file.content_type or "")
@@ -413,7 +415,7 @@ def download(app_id: int, doc_id: int, user: User = Depends(require("credit_offi
     path = get_settings().documents_dir / doc.stored_name
     if not path.is_file():
         raise NotFound("Файл документа не найден в хранилище")
-    audit.log(db, user, "Просмотр документа", "application", _get(db, app_id).number,
+    audit.log(db, user, "Просмотр документа", "application", _get(db, app_id, user).number,
               {"документ": [None, doc.filename]})
     db.commit()
     return FileResponse(path, media_type=doc.content_type, filename=doc.filename)
@@ -421,7 +423,7 @@ def download(app_id: int, doc_id: int, user: User = Depends(require("credit_offi
 
 @router.delete("/{app_id}/documents/{doc_id}", summary="Удалить документ (черновик или запрос документов)")
 def delete_document(app_id: int, doc_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     if app.status not in ("draft", "docs_required"):
         raise Conflict("Удалять документы можно только в черновике или при запросе документов")
     doc = db.get(Document, doc_id)
@@ -436,7 +438,7 @@ def delete_document(app_id: int, doc_id: int, user: User = Depends(OFFICER), db:
 
 @router.get("/{app_id}/history", summary="Журнал действий по заявке")
 def history(app_id: int, user: User = Depends(VIEW), db: Session = Depends(get_db)):
-    app = _get(db, app_id)
+    app = _get(db, app_id, user)
     rows = (db.query(AuditLog).filter(AuditLog.entity == "application", AuditLog.entity_id == app.number)
             .order_by(AuditLog.id).all())
     return [{"created_at": r.created_at, "user": r.user_login, "action": r.action, "changes": r.changes} for r in rows]

@@ -5,6 +5,7 @@
 в формате JSON (docs/INTEGRATION.md). Функции этого модуля не обращаются к БД: их можно вызывать параллельно.
 """
 import hashlib
+import math
 import random
 from dataclasses import dataclass
 
@@ -29,6 +30,25 @@ class Subject:
         return int(hashlib.sha256(key.encode()).hexdigest()[:12], 16)
 
 
+def _numbers(data: dict, integer: tuple[str, ...], monetary: tuple[str, ...], flags: tuple[str, ...]) -> dict:
+    """Реальный ответ обязан содержать все поля. Отсутствие — не нулевой риск."""
+    if not isinstance(data, dict):
+        raise ValueError("JSON object required")
+    result = dict(data)
+    for k in (*integer, *monetary):
+        raw = data[k]
+        if isinstance(raw, bool) or raw is None:
+            raise ValueError(k)
+        v = float(raw)
+        if not math.isfinite(v) or v < 0 or (k in integer and not v.is_integer()):
+            raise ValueError(k)
+        result[k] = int(v) if k in integer else v
+    for k in flags:
+        if type(data[k]) is not bool:
+            raise ValueError(k)
+    return result
+
+
 # ---------------------------------------------------------------- БКИ
 
 def bki_report(subject: Subject, consent: dict, mode: str = "demo", url: str = "", failure_rate: float = 0.0,
@@ -36,15 +56,21 @@ def bki_report(subject: Subject, consent: dict, mode: str = "demo", url: str = "
     """Кредитный отчёт или None, если субъект в бюро не найден. Unavailable — сервис недоступен (С-3)."""
     if mode == "http":
         try:
-            r = httpx.post(url, json={"subject": subject.__dict__, "consent": consent}, timeout=timeout)
-        except httpx.HTTPError as e:
-            raise Unavailable(f"БКИ недоступно: {e}") from e
-        if r.status_code == 404:
-            return None
-        if r.status_code >= 500:
-            raise Unavailable(f"БКИ: ошибка {r.status_code}")
-        r.raise_for_status()
-        return _normalize_report(r.json())
+            r = httpx.post(url, json={"subject": subject.__dict__, "consent": consent}, timeout=timeout, trust_env=False)
+            if r.status_code == 404:
+                return None
+            r.raise_for_status()
+            raw = r.json()
+            d = _numbers(raw, ("loans_count","active_loans","max_dpd","current_dpd","dpd30_12m",
+                               "inquiries_6m","history_months"), ("total_debt","monthly_payments"), ("bankruptcy",))
+            if d["active_loans"] > d["loans_count"] or d["current_dpd"] > d["max_dpd"]:
+                raise ValueError("inconsistent credit report")
+            out = _normalize_report(d)
+            out["raw"] = raw
+            return out
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError) as e:
+            # В журнале только класс проблемы, не URL, содержимое ответа и персональные данные.
+            raise Unavailable("БКИ: недоступный или неполный ответ") from e
     if failure_rate and random.random() < failure_rate:
         raise Unavailable("БКИ: сервис временно недоступен (имитация)")
     return demo_bki(subject)
@@ -86,11 +112,16 @@ def abs_client(subject: Subject, mode: str = "demo", url: str = "", timeout: flo
     """Данные о клиенте в Банке: счета, зарплатные поступления, действующие кредиты (С-4)."""
     if mode == "http":
         try:
-            r = httpx.post(url, json={"subject": subject.__dict__}, timeout=timeout)
+            r = httpx.post(url, json={"subject": subject.__dict__}, timeout=timeout, trust_env=False)
             r.raise_for_status()
-        except httpx.HTTPError as e:
-            raise Unavailable(f"АБС недоступна: {e}") from e
-        return _normalize_abs(r.json())
+            raw = r.json()
+            d = _numbers(raw, ("client_since_months","accounts_count","bank_loans_count"),
+                         ("salary_avg","deposits_balance","bank_monthly_payments"), ("is_client","salary_project"))
+            out = _normalize_abs(d)
+            out["raw"] = raw
+            return out
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError) as e:
+            raise Unavailable("АБС: недоступный или неполный ответ") from e
     return demo_abs(subject)
 
 
@@ -122,11 +153,18 @@ def abs_send_approved(payload: dict, mode: str = "demo", url: str = "", timeout:
     """Передача одобренной заявки в АБС для оформления договора. Возвращает номер договора."""
     if mode == "http":
         try:
-            r = httpx.post(url.rstrip("/") + "/contracts", json=payload, timeout=timeout)
+            # Стабильный идентификатор операции: АБС должна вернуть тот же договор при повторе.
+            key = hashlib.sha256(("creditdss:issue:" + payload["number"]).encode("utf-8")).hexdigest()
+            r = httpx.post(url.rstrip("/") + "/contracts", json=payload, timeout=timeout, trust_env=False,
+                           headers={"Idempotency-Key": key})
             r.raise_for_status()
-        except httpx.HTTPError as e:
-            raise Unavailable(f"АБС недоступна: {e}") from e
-        return str(r.json().get("contract_number", ""))
+            raw = r.json()
+            number = raw["contract_number"]
+            if not isinstance(number, str) or not number.strip() or len(number) > 40 or number != number.strip():
+                raise ValueError("Invalid contract number")
+            return number
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            raise Unavailable("АБС: договор не подтверждён; требуется повтор или сверка") from e
     return "КД-" + payload["number"].removeprefix("КЗ-")
 
 

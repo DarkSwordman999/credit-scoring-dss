@@ -341,6 +341,10 @@ class Decision(Base):
 class Loan(Base):
     """Выданный кредит и его обслуживание: из этих данных формируется целевая переменная (просрочка 90+ за 12 мес)."""
     __tablename__ = "loans"
+    __table_args__ = (
+        Index("uq_loan_contract_nonempty", "contract_number", unique=True,
+              postgresql_where=text("contract_number <> ''"), sqlite_where=text("contract_number <> ''")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), unique=True)
     contract_number: Mapped[str] = mapped_column(String(40), default="")
@@ -350,6 +354,7 @@ class Loan(Base):
     rate: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), default="active")   # active | closed | default
     max_dpd_12m: Mapped[int] = mapped_column(Integer, default=0)
+    outcome_observed_through: Mapped[date | None] = mapped_column(Date, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
 

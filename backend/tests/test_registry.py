@@ -27,7 +27,7 @@ def test_clients_registry_and_card(client, login):
     h = login("head")
     r = client.get("/api/clients", params={"with_loans": True, "size": 10}, headers=h).json()
     assert r["total"] > 0 and all(c["loans"] > 0 for c in r["items"])
-    repeat = client.get("/api/clients", params={"size": 200}, headers=h).json()["items"]
+    repeat = client.get("/api/clients", params={"size": 100}, headers=h).json()["items"]
     assert any(c["applications"] > 1 for c in repeat), "в демо-данных есть повторные обращения"
     cid = r["items"][0]["id"]
     card = client.get(f"/api/clients/{cid}", headers=h).json()

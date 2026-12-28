@@ -124,21 +124,21 @@ def _portfolio(db, start, end, rep, masked):
     loans = (db.query(Loan, Application).join(Application, Application.id == Loan.application_id)
              .filter(Loan.issued_at >= start.date(), Loan.issued_at <= end.date()).all())
     srs = _latest_scoring(db, [a.id for _, a in loans])
-    cutoff = date.today() - timedelta(days=365)
+    from . import outcomes
     rows = defaultdict(lambda: [0, 0.0, 0, 0])
     for loan, a in loans:
         cls = srs[a.id].risk_class if a.id in srs and srs[a.id].risk_class else "—"
         r = rows[cls]
         r[0] += 1
         r[1] += float(loan.amount)
-        if loan.issued_at <= cutoff:
+        if outcomes.known(loan):
             r[2] += 1
             r[3] += loan.max_dpd_12m >= 90
     matured = sum(r[2] for r in rows.values())
     bad = sum(r[3] for r in rows.values())
     rep["summary"] = [("Выдано кредитов", len(loans)),
                       ("Сумма выдач, руб.", round(sum(float(l.amount) for l, _ in loans), 2)),
-                      ("Созревших (12+ мес.)", matured), ("Просрочка 90+ за 12 мес., %", _pct(bad, matured))]
+                      ("С подтверждённым окном 12 мес.", matured), ("Просрочка 90+ за 12 мес., %", _pct(bad, matured))]
     rep["tables"] = [{"title": "По классам риска", "headers": ["Класс риска", "Кредитов", "Сумма, руб.",
                                                                "Созревших", "С просрочкой 90+", "Доля 90+, %"],
                       "rows": [[c, v[0], round(v[1], 2), v[2], v[3], _pct(v[3], v[2])]

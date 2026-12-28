@@ -12,9 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-clie
 
 WORKDIR /app
 COPY LICENSE ./
-COPY backend/pyproject.toml ./
+COPY backend/pyproject.toml backend/requirements-runtime-linux.lock ./
 COPY backend/creditdss ./creditdss
-RUN pip install .
+RUN pip install --require-hashes -r requirements-runtime-linux.lock && pip install --no-deps .
 
 RUN useradd -r -u 1000 credit && mkdir -p /data && chown credit /data
 USER credit
@@ -22,4 +22,4 @@ VOLUME /data
 EXPOSE 8000 8001
 
 # миграции применяются при старте; планировщик и сервис скоринга — отдельными сервисами
-CMD ["sh", "-c", "creditdss init-db --admin-password \"${CREDITDSS_ADMIN_PASSWORD:-admin}\" && exec uvicorn creditdss.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+CMD ["sh", "-c", "creditdss init-db --admin-password \"${CREDITDSS_ADMIN_PASSWORD:-admin}\" && exec uvicorn creditdss.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --timeout-keep-alive \"${UVICORN_TIMEOUT_KEEP_ALIVE:-65}\""]

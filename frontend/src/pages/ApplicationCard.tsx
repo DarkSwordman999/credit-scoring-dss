@@ -471,7 +471,7 @@ function DecisionModal({ c, stage, limit, onClose, onDone }: {
   const { busy, run } = useAction();
   const [minLen, setMinLen] = useState(20);
   useEffect(() => {
-    api.get<any>("/api/admin/settings").then((r) => setMinLen(r.values.comment_min)).catch(() => undefined);
+    api.get<any>("/api/settings").then((r) => setMinLen(r.values.comment_min)).catch(() => undefined);
   }, []);
   const outcome = Form.useWatch("outcome", form) as string | undefined;
   const amount = Form.useWatch("amount", form) as number | undefined;

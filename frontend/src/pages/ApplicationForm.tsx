@@ -22,7 +22,7 @@ export default function ApplicationForm() {
   const [consentDays, setConsentDays] = useState(90);
 
   useEffect(() => {
-    api.get<{ values: Record<string, any> }>("/api/admin/settings").then((r) => setConsentDays(r.values.consent_days));
+    api.get<{ values: Record<string, any> }>("/api/settings").then((r) => setConsentDays(r.values.consent_days));
   }, []);
 
   useEffect(() => {

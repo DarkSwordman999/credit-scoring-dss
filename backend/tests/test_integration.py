@@ -59,10 +59,12 @@ def test_demo_contract_number():
 # ---------------------------------------------------------------- режим http
 def test_bki_http_normalizes_report(monkeypatch):
     calls = []
-    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"max_dpd": 35, "bankruptcy": 1, "extra": "x"}),
-                                                 calls=calls))
+    report = {"loans_count":2,"active_loans":1,"total_debt":10000,"monthly_payments":2000,
+              "max_dpd":35,"current_dpd":0,"dpd30_12m":1,"inquiries_6m":2,"history_months":48,
+              "bankruptcy":True,"extra":"x"}
+    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, report), calls=calls))
     r = it.bki_report(SUBJ, {"kind": "bki"}, mode="http", url="http://bki/report")
-    assert r["max_dpd"] == 35 and r["bankruptcy"] is True and r["loans_count"] == 0 and r["raw"]["extra"] == "x"
+    assert r["max_dpd"] == 35 and r["bankruptcy"] is True and r["loans_count"] == 2 and r["raw"]["extra"] == "x"
     assert calls[0][1]["subject"]["passport_number"] == "123456" and calls[0][1]["consent"] == {"kind": "bki"}
 
 
@@ -70,7 +72,8 @@ def test_bki_http_normalizes_report(monkeypatch):
     (FakeResponse(404), None, None),
     (FakeResponse(503), None, it.Unavailable),
     (None, httpx.ConnectError("нет связи"), it.Unavailable),
-    (FakeResponse(400), None, httpx.HTTPStatusError),
+    (FakeResponse(400), None, it.Unavailable),
+    (FakeResponse(200, {"max_dpd": 0}), None, it.Unavailable),
 ])
 def test_bki_http_errors(monkeypatch, response, error, outcome):
     monkeypatch.setattr(httpx, "post", fake_post(response, error))
@@ -82,10 +85,15 @@ def test_bki_http_errors(monkeypatch, response, error, outcome):
 
 
 def test_abs_http(monkeypatch):
-    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"is_client": True, "salary_avg": "85000",
-                                                                    "accounts_count": None})))
+    report = {"is_client":True,"salary_project":True,"salary_avg":"85000",
+              "accounts_count":2,"client_since_months":12,"bank_loans_count":1,
+              "deposits_balance":0,"bank_monthly_payments":1000}
+    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, report)))
     r = it.abs_client(SUBJ, mode="http", url="http://abs/client")
-    assert r["is_client"] is True and r["salary_avg"] == 85000.0 and r["accounts_count"] == 0
+    assert r["is_client"] is True and r["salary_avg"] == 85000.0 and r["accounts_count"] == 2
+    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"is_client": True})))
+    with pytest.raises(it.Unavailable):
+        it.abs_client(SUBJ, mode="http", url="http://abs/client")
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(502)))
     with pytest.raises(it.Unavailable):
         it.abs_client(SUBJ, mode="http", url="http://abs/client")
@@ -189,3 +197,18 @@ def test_ldap_bind_without_directory_is_false(monkeypatch):
     monkeypatch.setattr(get_settings(), "ldap_url", "ldap://127.0.0.1:1")
     monkeypatch.setattr(get_settings(), "ldap_timeout", 1)
     assert security.ldap_bind("officer", "") is False
+
+
+def test_contract_requires_nonblank_response_and_stable_idempotency_key(monkeypatch):
+    keys = []
+    def post(url, json=None, **kw):
+        keys.append(kw["headers"]["Idempotency-Key"])
+        return FakeResponse(200, {"contract_number":"77-2"})
+    monkeypatch.setattr(httpx, "post", post)
+    payload = {"number":"КЗ-2026-000001"}
+    assert it.abs_send_approved(payload, "http", "http://abs") == "77-2"
+    assert it.abs_send_approved(payload, "http", "http://abs") == "77-2"
+    assert keys[0] == keys[1] and len(keys[0]) == 64
+    monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"contract_number":""})))
+    with pytest.raises(it.Unavailable):
+        it.abs_send_approved(payload, "http", "http://abs")

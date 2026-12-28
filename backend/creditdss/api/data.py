@@ -6,7 +6,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, Text, cast, func, select
 from sqlalchemy.orm import Session
 
@@ -64,7 +64,7 @@ def tables(user: User = Depends(VIEW), db: Session = Depends(get_db)):
 
 
 @router.get("/tables/{name}", summary="Строки таблицы (по 100), отбор по значению столбца")
-def rows(name: str, page: int = 1, size: int = 100, column: str = "", value: str = "",
+def rows(name: str, page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), column: str = "", value: str = "",
          user: User = Depends(VIEW), db: Session = Depends(get_db)):
     info = _tables().get(name)
     if info is None:
@@ -82,7 +82,6 @@ def rows(name: str, page: int = 1, size: int = 100, column: str = "", value: str
         else:
             q = q.where(cast(col, String) == value.strip())
     total = db.execute(select(func.count()).select_from(q.subquery())).scalar()
-    size = max(1, min(size, 500))
     pk = list(t.primary_key.columns)
     if pk:
         q = q.order_by(*[c.desc() for c in pk])

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import get_db_long
 from ..models import User
+from ..errors import DomainError
 from ..security import require
 from ..services import pdf, reports, xlsx
 
@@ -22,6 +23,8 @@ def kinds(user: User = Depends(require("head", "risk_analyst"))):
 @router.get("/{kind}", summary="Сформировать отчёт; format=xlsx или pdf — выгрузка в файл")
 def report(kind: str, date_from: date, date_to: date, format: Literal["json", "xlsx", "pdf"] = "json",
            user: User = Depends(require("head", "risk_analyst")), db: Session = Depends(get_db_long)):
+    if date_to < date_from or (date_to - date_from).days > 1096:
+        raise DomainError("Период отчёта: не более трёх лет", status=422)
     rep = reports.build(db, kind, date_from, date_to, masked=user.role == "risk_analyst")
     if format == "json":
         return rep

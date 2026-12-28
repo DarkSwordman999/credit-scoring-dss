@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, model_validator
+from .http_security import DEFAULT_CSP
 
 _WEAK_SECRETS = {"change-me", "длинная-случайная-строка-для-подписи-токенов"}
 _secret_cache: dict[Path, str] = {}
@@ -25,7 +27,7 @@ def _env_files() -> tuple[str, ...]:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CREDITDSS_", env_file=_env_files(), extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="CREDITDSS_", env_file=_env_files(), extra="ignore", hide_input_in_errors=True)
 
     data_dir: Path = _default_data_dir()
     # postgresql+psycopg://user:pass@host:5432/credit_db  или sqlite:///путь.db
@@ -62,6 +64,31 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     timezone: str = "Europe/Moscow"
     cors_origins: str = ""
+    environment: str = Field(default_factory=lambda: os.getenv("ENV", "development"))
+    hsts_enabled: bool | None = None  # None: enabled in production only
+    csp_policy: str = DEFAULT_CSP
+    forwarded_allow_ips: str = "127.0.0.1"
+    timeout_keep_alive: int = Field(default=65, ge=1, le=300)
+    statement_timeout_ms: int = Field(default=30000, ge=1000, le=300000)
+    rate_limit_enabled: bool = True
+    rate_limit_ordinary: int = Field(default=60, ge=1, le=10000)
+    rate_limit_auth: int = Field(default=10, ge=1, le=1000)
+    rate_limit_heavy: int = Field(default=30, ge=1, le=5000)
+    rate_limit_redis_url: str = ""  # Render Key Value URL, never commit it
+
+    @model_validator(mode="after")
+    def production_secrets(self):
+        if self.environment.lower() != "production":
+            return self
+        if not self.secret_key or self.secret_key in _WEAK_SECRETS or len(self.secret_key) < 32:
+            raise ValueError("Production requires a unique secret key of at least 32 characters")
+        if self.abs_api_key.endswith("-demo-key"):
+            self.abs_api_key = ""
+        return self
+
+    @property
+    def use_hsts(self) -> bool:
+        return self.hsts_enabled if self.hsts_enabled is not None else self.environment.lower() == "production"
 
     @property
     def db_url(self) -> str:

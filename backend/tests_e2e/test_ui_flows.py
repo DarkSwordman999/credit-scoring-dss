@@ -26,6 +26,7 @@ def _free_port() -> int:
 def server(tmp_path_factory):
     data = tmp_path_factory.mktemp("e2e")
     env = dict(os.environ, CREDITDSS_DATA_DIR=str(data), CREDITDSS_SCHEDULER_ENABLED="false", PYTHONIOENCODING="utf-8")
+    env["CREDITDSS_RATE_LIMIT_ENABLED"] = "false"  # functional browser suite; limiter tested separately
     prep = ("from creditdss import db, migrate\n"
             "from creditdss.demo import generate\n"
             "migrate.upgrade()\n"
@@ -38,7 +39,7 @@ def server(tmp_path_factory):
     base = f"http://127.0.0.1:{port}"
     for _ in range(100):
         try:
-            if httpx.get(base + "/api/health").status_code == 200:
+            if httpx.get(base + "/api/health", trust_env=False).status_code == 200:
                 break
         except httpx.HTTPError:
             time.sleep(0.2)
@@ -51,7 +52,7 @@ def server(tmp_path_factory):
 def browser():
     with pw.sync_playwright() as p:
         channel = os.environ.get("E2E_CHANNEL")
-        b = p.chromium.launch(channel=channel) if channel else p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ["E2E_BROWSER_PATH"]) if os.environ.get("E2E_BROWSER_PATH") else (p.chromium.launch(channel=channel) if channel else p.chromium.launch())
         yield b
         b.close()
 

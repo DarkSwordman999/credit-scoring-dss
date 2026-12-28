@@ -136,7 +136,7 @@ function Audit() {
   const { run } = useAction();
   const params = { date_from: iso(period?.[0]), date_to: iso(period?.[1]), login, action, entity };
   const { data, loading, reload } = useLoad(
-    () => api.get<{ total: number; items: any[] }>("/api/admin/audit", { ...params, page, size: 100 }),
+    () => api.get<{ total: number; items: any[] }>("/api/audit", { ...params, page, size: 100 }),
     [period?.[0]?.valueOf(), period?.[1]?.valueOf(), login, action, entity, page],
   );
   return (
@@ -150,7 +150,7 @@ function Audit() {
         <Input.Search placeholder="Действие" allowClear style={{ width: 200 }} onSearch={(v) => { setPage(1); setAction(v.trim()); }} />
         <Input.Search placeholder="Номер объекта" allowClear style={{ width: 200 }} onSearch={(v) => { setPage(1); setEntity(v.trim()); }} />
         <Button icon={<ReloadOutlined />} onClick={() => reload()} />
-        <Button icon={<DownloadOutlined />} onClick={() => run(() => download("/api/admin/audit", { ...params, xlsx: true }))}>XLSX</Button>
+        <Button icon={<DownloadOutlined />} onClick={() => run(() => download("/api/audit", { ...params, xlsx: true }))}>XLSX</Button>
       </div>
       <Table rowKey="id" size="small" loading={loading} dataSource={data?.items || []}
         pagination={{ current: page, pageSize: 100, total: data?.total || 0, showSizeChanger: false, onChange: setPage,
@@ -173,7 +173,7 @@ function Audit() {
 
 function IntegrationLog() {
   const [system, setSystem] = useState<string | undefined>();
-  const { data, loading, reload } = useLoad(() => api.get<any[]>("/api/admin/integration-log", { system }), [system]);
+  const { data, loading, reload } = useLoad(() => api.get<any[]>("/api/integration-log", { system }), [system]);
   return (
     <>
       <div className="toolbar">

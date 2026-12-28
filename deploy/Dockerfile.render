@@ -6,19 +6,21 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM python:3.12-slim AS backend
+ARG RENDER_GIT_COMMIT
+ENV APP_REVISION=${RENDER_GIT_COMMIT}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     CREDITDSS_DATA_DIR=/tmp/creditdss
 WORKDIR /app
 COPY LICENSE ./
-COPY backend/pyproject.toml ./
+COPY backend/pyproject.toml backend/requirements-runtime-linux.lock ./
 COPY backend/creditdss ./creditdss
 COPY --from=frontend /app/backend/creditdss/static ./creditdss/static
 COPY deploy/start-render.sh deploy/render_database.py ./
-RUN pip install . && useradd --system --uid 1000 credit
+RUN pip install --require-hashes -r requirements-runtime-linux.lock && pip install --no-deps . && useradd --system --uid 1000 credit
 
 FROM backend AS bureau-check
 COPY backend/tests ./tests
-RUN pip install pytest==8.3.4 \
+RUN pip install pytest==9.0.3 \
     && python -m pytest -q tests/test_applications.py::test_next_scheduled_bureau_attempt_recovers_without_duplicates \
     && touch /tmp/bureau-check-passed
 

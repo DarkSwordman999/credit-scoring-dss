@@ -15,6 +15,7 @@ from .. import appsettings, audit
 from ..errors import Conflict, DomainError, NotFound
 from ..models import Application, Loan, MonitoringReport, ScoringModel, ScoringResult, User
 from ..scoring import metrics, scorecard
+from . import outcomes
 
 MIN_SAMPLE = 200
 MIN_BAD = 10
@@ -64,25 +65,28 @@ def update_candidate(db: Session, user: User, m: ScoringModel, params: dict | No
     return m
 
 
-def matured_sample(db: Session, date_from: date | None = None, date_to: date | None = None):
-    """Созревшие кредиты: выданы не позже чем 12 месяцев назад. Возвращает [(признаки, плохой)]."""
-    cutoff = date.today() - timedelta(days=365)
+def matured_sample(db: Session, date_from: date | None = None, date_to: date | None = None,
+                   *, as_of: date | None = None):
+    """Только подтверждённое полное окно 90+/12м, без неизвестных нулей и поздних признаков."""
+    limit = as_of or date.today()
     q = (db.query(Loan, Application).join(Application, Application.id == Loan.application_id)
-         .filter(Loan.issued_at <= cutoff))
+         .filter(Loan.outcome_observed_through.isnot(None), Loan.outcome_observed_through <= limit))
     if date_from:
         q = q.filter(Loan.issued_at >= date_from)
     if date_to:
         q = q.filter(Loan.issued_at <= date_to)
-    rows = q.all()
+    rows = [(loan, a) for loan, a in q.all() if outcomes.known(loan, limit)]
     if not rows:
         return []
-    ids = [a.id for _, a in rows]
+    issued = {a.id: loan.issued_at for loan, a in rows}
+    ids = list(issued)
     feats = {}
     for chunk in range(0, len(ids), 500):
         part = ids[chunk:chunk + 500]
         for sr in (db.query(ScoringResult).filter(ScoringResult.application_id.in_(part))
-                   .order_by(ScoringResult.id).all()):
-            feats[sr.application_id] = sr.features      # последняя оценка заявки перед решением
+                   .order_by(ScoringResult.created_at, ScoringResult.id).all()):
+            if sr.created_at.date() <= issued[sr.application_id]:
+                feats[sr.application_id] = sr.features
     return [(feats[a.id], loan.max_dpd_12m >= 90) for loan, a in rows if a.id in feats and feats[a.id]]
 
 
@@ -110,7 +114,8 @@ def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, d
     feats = [f for f, _ in sample]
     cand_pd = _pds(m.params, feats)
     res = {"period": [date_from.isoformat() if date_from else None, date_to.isoformat() if date_to else None],
-           "checked_at": datetime.now().isoformat(timespec="seconds"), **metrics.evaluate(cand_pd, bad)}
+           "checked_at": datetime.now().isoformat(timespec="seconds"), "outcome_coverage_verified": True,
+           **metrics.evaluate(cand_pd, bad)}
     # калибровка: совпадает ли прогнозная PD с фактической долей дефолтов (AUC и Gini этого не показывают)
     res["pd_mean"] = round(sum(cand_pd) / len(cand_pd), 4)
     res["brier"] = round(metrics.brier(cand_pd, bad), 4)
@@ -143,7 +148,7 @@ def _worse_than_published(m: ScoringModel) -> str | None:
 def submit(db: Session, user: User, m: ScoringModel) -> ScoringModel:
     if m.status != "candidate":
         raise Conflict("На утверждение отправляется версия-кандидат")
-    if m.metrics.get("gini") is None:
+    if m.metrics.get("gini") is None or not m.metrics.get("outcome_coverage_verified"):
         raise DomainError("Сначала проверьте версию на истории выданных кредитов")
     worse = _worse_than_published(m)
     if worse:
@@ -173,6 +178,8 @@ def publish(db: Session, user: User, m: ScoringModel) -> ScoringModel:
     """С-14: публикует риск-аналитик после утверждения руководителем; предыдущая версия уходит в архив."""
     if m.status != "approved":
         raise Conflict("Опубликовать можно только утверждённую версию")
+    if not m.metrics.get("outcome_coverage_verified"):
+        raise DomainError("Ранее выполненная проверка не подтверждает полноту исходов; создайте и проверьте новую версию")
     worse = _worse_than_published(m)
     if worse:
         raise DomainError(worse)
@@ -224,7 +231,7 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     psi = metrics.psi(reference, current) if current else None
 
     lo, hi = (start - timedelta(days=730)).date(), (end - timedelta(days=366)).date()
-    sample = [(f, b) for f, b in matured_sample(db, lo, hi)]
+    sample = [(f, b) for f, b in matured_sample(db, lo, hi, as_of=end.date()-timedelta(days=1))]
     gini = None
     dr = None
     if sample:

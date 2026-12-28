@@ -50,11 +50,12 @@ def _filtered(db: Session, status: list[str] | None, q: str, date_from: date | N
 @router.get("", summary="Выданные кредиты с отбором и итогами портфеля")
 def list_loans(status: list[str] | None = Query(default=None), q: str = "", date_from: date | None = None,
                date_to: date | None = None, product_id: int | None = None,
-               risk_class: list[str] | None = Query(default=None), overdue: bool = False, page: int = 1,
-               size: int = 50, user: User = Depends(VIEW), db: Session = Depends(get_db)):
+               risk_class: list[str] | None = Query(default=None), overdue: bool = False, page: int = Query(1, ge=1, le=1000),
+               size: int = Query(50, ge=1, le=100), user: User = Depends(VIEW), db: Session = Depends(get_db)):
     query, sr = _filtered(db, status, q, date_from, date_to, product_id, risk_class, overdue)
+    if user.role == "credit_officer":
+        query = query.filter(Application.officer_id == user.id)
     total = query.count()
-    size = max(1, min(size, 200))
     rows = (query.order_by(Loan.issued_at.desc(), Loan.id.desc())
             .offset((max(page, 1) - 1) * size).limit(size).all())
     masked = _mask(user)
@@ -62,7 +63,7 @@ def list_loans(status: list[str] | None = Query(default=None), q: str = "", date
               "application_number": a.number, "client_id": c.id, "client": _client_name(c, masked),
               "product": p.name, "issued_at": ln.issued_at, "amount": float(ln.amount),
               "term_months": ln.term_months, "rate": ln.rate, "status": ln.status,
-              "status_name": LOAN_STATUSES.get(ln.status, ln.status), "max_dpd_12m": ln.max_dpd_12m,
+              "status_name": LOAN_STATUSES.get(ln.status, ln.status), "max_dpd_12m": ln.max_dpd_12m, "outcome_observed_through": ln.outcome_observed_through,
               "risk_class": rc, "pd": pd}
              for ln, a, c, p, rc, pd in rows]
 

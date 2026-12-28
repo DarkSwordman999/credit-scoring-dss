@@ -87,6 +87,11 @@ def create_draft(db: Session, user: User, data: dict) -> Application:
 
 
 def _set_consents(db: Session, app: Application, consents: list[dict]) -> None:
+    kinds = [c.get("kind") for c in consents]
+    if len(set(kinds)) != len(kinds):
+        raise DomainError("По каждому виду согласия допускается одна действующая запись")
+    if any(c["valid_until"] < c["signed_at"] for c in consents):
+        raise DomainError("Срок действия согласия не может быть раньше даты подписания")
     db.query(Consent).filter_by(application_id=app.id).delete()
     for c in consents:
         if c.get("kind") not in ("pd", "bki"):
@@ -192,16 +197,31 @@ def _subject(app: Application) -> integration.Subject:
 def collect(db: Session, app: Application, user: User | None = None, manual: bool = False) -> Application:
     """Параллельно: запрос отчёта в БКИ, проверка паспорта и стоп-листов, данные АБС (перекрёсток «И» J1);
     досье формируется, когда получено всё (J2). Если БКИ или АБС недоступны — повтор по расписанию (С-3)."""
+    db.refresh(app, with_for_update=True)
     st = appsettings.all_(db)
     if app.status not in ("registered", "collecting"):
         raise Conflict("Сбор данных уже выполнен")
     prev = app.status
     app.status = "collecting"
+    today = date.today()
+    valid = {c.kind: c for c in db.query(Consent).filter_by(application_id=app.id).all()
+             if c.signed_at <= today <= c.valid_until}
+    if not {"pd", "bki"}.issubset(valid):
+        req = db.query(BkiRequest).filter_by(application_id=app.id).first()
+        if req is None:
+            req = BkiRequest(application_id=app.id, attempts=0)
+            db.add(req)
+        req.status = "failed"
+        req.next_attempt_at = None
+        req.message = "Истёк срок согласия. Получите действующее согласие или завершите заявку."
+        audit.log(db, user, "Сбор данных остановлен: нет действующего согласия", "application", app.number)
+        db.flush()
+        return app
     subject = _subject(app)
     stoplist = [{"source": e.source, "passport_series": e.passport_series, "passport_number": e.passport_number,
                  "full_name": e.full_name, "birth_date": e.birth_date.isoformat() if e.birth_date else None,
                  "reason": e.reason} for e in db.query(StopListEntry).all()]
-    consent = db.query(Consent).filter_by(application_id=app.id, kind="bki").first()
+    consent = valid["bki"]
     consent_info = {"signed_at": consent.signed_at.isoformat(), "valid_until": consent.valid_until.isoformat()} \
         if consent else {}
     need_bki = db.query(CreditReport).filter_by(application_id=app.id).first() is None
@@ -288,12 +308,22 @@ def collect(db: Session, app: Application, user: User | None = None, manual: boo
 
 def retry_due(db: Session) -> int:
     """Повторные запросы по расписанию (вызывается планировщиком каждую минуту)."""
-    due = (db.query(BkiRequest).join(Application, Application.id == BkiRequest.application_id)
-           .filter(BkiRequest.status == "pending", BkiRequest.next_attempt_at <= datetime.now(),
-                   Application.status == "collecting").all())
-    for req in due:
-        collect(db, db.get(Application, req.application_id))
-    return len(due)
+    now = datetime.now()
+    # Сериализуем повторный запрос с ручным сбором и другими планировщиками.
+    due = (db.query(Application).join(BkiRequest, Application.id == BkiRequest.application_id)
+           .filter(BkiRequest.status == "pending", BkiRequest.next_attempt_at <= now,
+                   Application.status == "collecting").order_by(Application.id)
+           .with_for_update(of=Application, skip_locked=True).all())
+    count = 0
+    for app in due:
+        db.refresh(app, with_for_update=True)
+        req = db.query(BkiRequest).filter_by(application_id=app.id).populate_existing().first()
+        if app.status != "collecting" or req is None or req.status != "pending" or (
+                req.next_attempt_at is None or req.next_attempt_at > now):
+            continue
+        collect(db, app)
+        count += 1
+    return count
 
 
 # ---------------------------------------------------------------- скоринг (ПР 5-6, блок A3)
@@ -322,6 +352,7 @@ def latest_scoring(db: Session, app_id: int) -> ScoringResult | None:
 
 
 def rescore(db: Session, user: User, app: Application) -> ScoringResult:
+    db.refresh(app, with_for_update=True)
     if app.status != "review":
         raise Conflict("Повторная оценка возможна для заявки «На рассмотрении»")
     return run_scoring(db, app, user)
@@ -359,6 +390,7 @@ def _check_terms(app: Application, outcome: str, amount, term, rate) -> None:
 def decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
            comment: str = "") -> Decision:
     """Решение андеррайтера: одобрить, одобрить на изменённых условиях, отказать или запросить документы."""
+    db.refresh(app, with_for_update=True)
     if app.status != "review":
         raise Conflict("Решение принимается по заявке в статусе «На рассмотрении»")
     if outcome not in ("approve", "approve_changed", "reject", "docs"):
@@ -399,6 +431,7 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
 
 def committee_decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
                      comment: str = "") -> Decision:
+    db.refresh(app, with_for_update=True)
     if app.status != "committee":
         raise Conflict("Заявка не на кредитном комитете")
     if outcome not in ("approve", "approve_changed", "reject"):
@@ -484,6 +517,7 @@ def notify_client(db: Session, app: Application, d: Decision) -> Notification:
 
 def return_to_review(db: Session, user: User, app: Application) -> Application:
     """Документы получены — заявка снова на рассмотрении, оценка пересчитывается."""
+    db.refresh(app, with_for_update=True)
     if app.status != "docs_required":
         raise Conflict("Заявка не ожидает документов")
     app.status = "review"
@@ -504,6 +538,8 @@ def issue(db: Session, user: User, app: Application) -> Loan:
     d = (db.query(Decision).filter(Decision.application_id == app.id,
                                    Decision.outcome.in_(("approve", "approve_changed")))
          .order_by(Decision.id.desc()).first())
+    if d is None:
+        raise Conflict("Нет подтверждённого решения о выдаче")
     st = appsettings.all_(db)
     payload = {"number": app.number, "client": app.client.full_name, "amount": float(d.amount),
                "term_months": d.term_months, "rate": d.rate}
@@ -512,6 +548,8 @@ def issue(db: Session, user: User, app: Application) -> Loan:
     except integration.Unavailable as e:
         audit.integration(db, "abs", f"{app.number}: {e}", status="error")
         raise DomainError(f"Не удалось передать заявку в АБС: {e}", status=503)
+    if db.query(Loan.id).filter_by(contract_number=contract).first():
+        raise Conflict("Номер договора уже связан с другой заявкой; требуется сверка АБС")
     loan = Loan(application_id=app.id, contract_number=contract, issued_at=date.today(), amount=d.amount,
                 term_months=d.term_months, rate=d.rate)
     db.add(loan)
@@ -525,10 +563,13 @@ def issue(db: Session, user: User, app: Application) -> Loan:
 def client_refused(db: Session, user: User, app: Application, comment: str = "") -> Application:
     lock_applications(db)
     db.refresh(app, with_for_update=True)
-    if app.status not in ("approved", "draft"):
-        raise Conflict("Закрыть по отказу можно черновик или одобренную заявку")
+    if app.status not in ("draft", "registered", "collecting", "docs_required", "review", "committee", "approved"):
+        raise Conflict("Закрыть по отказу можно только незавершённую заявку")
     previous = app.status
     app.status = "client_refused"
+    req = db.query(BkiRequest).filter_by(application_id=app.id, status="pending").first()
+    if req:
+        req.status, req.next_attempt_at, req.message = "failed", None, "Заявка закрыта клиентом"
     audit.log(db, user, "Отказ клиента от кредита", "application", app.number,
               {"статус": [previous, "client_refused"], "комментарий": [None, comment]})
     return app

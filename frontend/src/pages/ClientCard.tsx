@@ -17,6 +17,7 @@ interface LoanRow {
   rate: number;
   status: string;
   max_dpd_12m: number;
+  outcome_observed_through: string | null;
 }
 
 interface ClientData {
@@ -133,7 +134,7 @@ export default function ClientCard() {
             { title: "Срок", dataIndex: "term_months", align: "right", render: (v) => `${v} мес.` },
             { title: "Ставка", dataIndex: "rate", align: "right", render: (v) => `${v} %` },
             { title: "Макс. просрочка за 12 мес.", dataIndex: "max_dpd_12m", align: "center",
-              render: (v) => (v ? <Tag color={dpdColor(v)}>{v} дн.</Tag> : "нет") },
+              render: (v, row) => !row.outcome_observed_through ? <Tag>Не подтверждено</Tag> : (v ? <Tag color={dpdColor(v)}>{v} дн.</Tag> : "нет") },
             { title: "Состояние", dataIndex: "status", render: (v) => <Tag color={LOAN_COLORS[v]}>{LOAN_STATUSES[v] || v}</Tag> },
           ]}
         />

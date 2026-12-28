@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
+from ..request_limits import InputModel
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -15,17 +16,18 @@ from ..security import hash_password, require, verify_password
 from ..services import backup, xlsx
 from .auth import user_out
 
-router = APIRouter(prefix="/api/admin", tags=["Администрирование"])
+router = APIRouter(prefix="/api/admin", tags=["Администрирование"], dependencies=[Depends(require("admin"))])
+operations = APIRouter(prefix="/api", tags=["Рабочие параметры"])
 
 ADMIN = require("admin")
 
 
-class UserIn(BaseModel):
+class UserIn(InputModel):
     login: str = Field(min_length=2, max_length=64)
     full_name: str = Field(min_length=1, max_length=200)
     role: str
     limit_amount: float | None = Field(default=None, ge=0)
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=128)
     active: bool = True
 
 
@@ -75,10 +77,14 @@ def update_user(uid: int, body: UserIn, user: User = Depends(ADMIN), db: Session
     return user_out(u)
 
 
+@operations.get("/settings")
 @router.get("/settings")
 def get_settings_(user: User = Depends(require("admin", "risk_analyst", "head", "underwriter", "credit_officer")),
                   db: Session = Depends(get_db)):
-    return {"values": appsettings.all_(db), "labels": appsettings.LABELS}
+    values = appsettings.all_(db)
+    if user.role != "admin":
+        values = {k: values[k] for k in ("consent_days", "comment_min")}
+    return {"values": values, "labels": {k: appsettings.LABELS[k] for k in values if k in appsettings.LABELS}}
 
 
 @router.put("/settings")
@@ -109,9 +115,10 @@ def _audit_query(db: Session, date_from, date_to, login, action, entity):
     return q.order_by(AuditLog.id.desc())
 
 
+@operations.get("/audit")
 @router.get("/audit", summary="Журнал аудита (С-18)")
 def audit_log(date_from: date | None = None, date_to: date | None = None, login: str = "", action: str = "",
-              entity: str = "", page: int = 1, size: int = 100, xlsx_: bool = Query(False, alias="xlsx"),
+              entity: str = "", page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), xlsx_: bool = Query(False, alias="xlsx"),
               user: User = Depends(require("admin", "head")), db: Session = Depends(get_db)):
     q = _audit_query(db, date_from, date_to, login, action, entity)
     if xlsx_:
@@ -121,15 +128,15 @@ def audit_log(date_from: date | None = None, date_to: date | None = None, login:
                           [("Период", f"{date_from or '…'} — {date_to or '…'}")], sheet="Журнал")
         return xlsx.response(data, "Журнал аудита.xlsx")
     total = q.count()
-    size = max(1, min(size, 500))
     items = q.offset((max(page, 1) - 1) * size).limit(size).all()
     return {"total": total, "items": [{"id": r.id, "created_at": r.created_at, "user": r.user_login,
                                        "action": r.action, "entity": r.entity, "entity_id": r.entity_id,
                                        "changes": r.changes} for r in items]}
 
 
+@operations.get("/integration-log")
 @router.get("/integration-log", summary="Журнал обмена с внешними системами")
-def integration_log(system: str = "", status: str = "", user: User = Depends(require("admin", "risk_analyst")),
+def integration_log(system: str = "", status: str = "", limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0, le=100000), user: User = Depends(require("admin", "risk_analyst")),
                     db: Session = Depends(get_db)):
     q = db.query(IntegrationLog)
     if system:
@@ -137,7 +144,7 @@ def integration_log(system: str = "", status: str = "", user: User = Depends(req
     if status:
         q = q.filter(IntegrationLog.status == status)
     return [{"id": r.id, "created_at": r.created_at, "system": r.system, "direction": r.direction,
-             "status": r.status, "message": r.message} for r in q.order_by(IntegrationLog.id.desc()).limit(300).all()]
+             "status": r.status, "message": r.message} for r in q.order_by(IntegrationLog.id.desc()).offset(offset).limit(limit).all()]
 
 
 @router.get("/backups")

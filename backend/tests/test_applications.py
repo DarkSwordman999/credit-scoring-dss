@@ -44,7 +44,7 @@ def test_full_cycle_approve_and_issue(client, login, session):
     sc = card["scoring"]
     assert sc["recommendation"] == "approve" and sc["risk_class"] in ("A", "B") and sc["pd"] < 0.05
     assert len(sc["features"]) >= 30
-    assert card["actions"] == ["upload"]
+    assert card["actions"] == ["upload", "refuse"]
 
     uw = client.get(f"/api/applications/{app['id']}", headers=login("underwriter")).json()
     assert "decide" in uw["actions"]
@@ -108,7 +108,7 @@ def test_pensioner_does_not_need_an_employer(client, login):
 def test_bad_passport_format_rejected(client, login):
     body = application_body(client={"passport_series": "70AB"})
     r = client.post("/api/applications", json=body, headers=login("officer"))
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_bki_unavailable_retries_then_scores(client, login, session, monkeypatch):
@@ -386,3 +386,70 @@ def test_draft_reassignment_rejected_and_index_enforced(client, login, session):
         with pytest.raises(IntegrityError):
             s.flush()
         s.rollback()
+
+
+def test_concurrent_final_decision_only_one_notification(client, login, session):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from creditdss.models import Decision
+    app = create(client, login)
+    assert register(client, login, app["id"]).status_code == 200
+    h = login("underwriter")
+    gate = Barrier(2)
+    def decide(_):
+        gate.wait(timeout=10)
+        return client.post(f"/api/applications/{app['id']}/decision", headers=h,
+                           json={"outcome":"reject", "comment":"Решение зафиксировано после проверки документов"})
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(decide, range(2)))
+    assert sorted(r.status_code for r in results) == [200, 409]
+    assert session.query(Decision).filter_by(application_id=app["id"]).count() == 1
+    assert session.query(Notification).filter_by(application_id=app["id"]).count() == 1
+
+
+def test_expired_consent_stops_retry_and_allows_customer_withdrawal(client, login, session, monkeypatch):
+    from creditdss import db
+    from creditdss.models import Consent
+    from creditdss.services import applications
+    calls = []
+    def down(subject):
+        calls.append(subject)
+        raise integration.Unavailable("БКИ временно недоступно")
+    monkeypatch.setattr(integration, "demo_bki", down)
+    app = create(client, login)
+    assert register(client, login, app["id"]).json()["status"] == "collecting"
+    assert len(calls) == 1
+    with db.session("immediate") as s:
+        for c in s.query(Consent).filter_by(application_id=app["id"]):
+            c.valid_until = date.today() - timedelta(days=1)
+        req = s.query(BkiRequest).filter_by(application_id=app["id"]).one()
+        req.next_attempt_at = datetime.now() - timedelta(seconds=1)
+        s.commit()
+        assert applications.retry_due(s) == 1
+        s.commit()
+        assert req.status == "failed" and req.next_attempt_at is None
+        assert applications.retry_due(s) == 0
+    assert len(calls) == 1
+    h = login("officer")
+    assert client.post(f"/api/applications/{app['id']}/refuse", headers=h,
+                       json={"comment":"Клиент завершил обращение"}).status_code == 200
+    session.expire_all()
+    assert session.get(Application, app["id"]).status == "client_refused"
+
+
+def test_officer_cannot_read_or_change_another_officer_application(client, login, session):
+    from creditdss.models import User
+    from creditdss.security import hash_password
+    own = create(client, login)
+    session.add(User(login="other-officer", full_name="Другой сотрудник", role="credit_officer",
+                     password_hash=hash_password("secret1")))
+    session.commit()
+    h = login("other-officer")
+    aid = own["id"]
+    cid = own["client"]["id"]
+    assert client.get(f"/api/applications/{aid}", headers=h).status_code == 404
+    assert client.post(f"/api/applications/{aid}/register", headers=h).status_code == 404
+    assert client.get(f"/api/clients/{cid}", headers=h).status_code == 404
+    assert not client.get("/api/applications", params={"mine": False}, headers=h).json()["items"]
+    assert not client.get("/api/clients", headers=h).json()["items"]
+    assert client.get(f"/api/applications/{aid}", headers=login("head")).status_code == 200

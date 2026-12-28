@@ -1,7 +1,7 @@
 """Главная страница: очереди и показатели для роли пользователя."""
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -24,15 +24,16 @@ def _queue(db: Session, statuses: tuple, officer_id: int | None = None, limit: i
 
 @router.get("")
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    counts = {s: n for s, n in db.query(Application.status, func.count()).group_by(Application.status).all()}
+    scope = Application.officer_id == user.id if user.role == "credit_officer" else True
+    counts = {s: n for s, n in db.query(Application.status, func.count()).filter(scope).group_by(Application.status).all()}
     since = datetime.now() - timedelta(days=30)
-    decided = (db.query(Application.status, func.count()).filter(Application.decided_at >= since)
+    decided = (db.query(Application.status, func.count()).filter(scope, Application.decided_at >= since)
                .group_by(Application.status).all())
     total = sum(n for _, n in decided)
     approved = sum(n for s, n in decided if s != "rejected")
     out = {"counts": counts, "statuses": STATUSES,
            "approval_rate_30d": round(approved / total * 100, 1) if total else None, "decided_30d": total,
-           "today": db.query(Application).filter(Application.created_at >= datetime.now().replace(
+           "today": db.query(Application).filter(scope, Application.created_at >= datetime.now().replace(
                hour=0, minute=0, second=0, microsecond=0)).count()}
     r = user.role
     if r == "credit_officer":
@@ -43,7 +44,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
             {"title": "Сбор данных", "items": _queue(db, ("registered", "collecting"), user.id)},
         ]
         failed = (db.query(BkiRequest).join(Application, Application.id == BkiRequest.application_id)
-                  .filter(BkiRequest.status == "failed", Application.status == "collecting").count())
+                  .filter(scope, BkiRequest.status == "failed", Application.status == "collecting").count())
         out["alerts"] = [f"Не получены данные БКИ или АБС по заявкам: {failed} — повторите запрос"] if failed else []
     elif r == "underwriter":
         out["queues"] = [{"title": "На рассмотрении", "items": _queue(db, ("review",), limit=12)}]

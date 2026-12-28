@@ -69,12 +69,13 @@ def current_user(token: str | None = Depends(oauth2)) -> User:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход в систему",
                             headers={"WWW-Authenticate": "Bearer"})
     try:
-        payload = jwt.decode(token, get_settings().token_secret, algorithms=["HS256"])
-    except jwt.PyJWTError:
+        payload = jwt.decode(token, get_settings().token_secret, algorithms=["HS256"], options={"require": ["sub", "exp"]})
+        uid = int(payload["sub"])
+    except (jwt.PyJWTError, ValueError, TypeError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Сеанс истёк, войдите снова",
                             headers={"WWW-Authenticate": "Bearer"})
     with db_session("autocommit") as s:
-        user = s.get(User, int(payload["sub"]))
+        user = s.get(User, uid)
     if user is None or not user.active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Пользователь заблокирован")
     return user
@@ -92,6 +93,7 @@ def require(*roles: str):
 
 def abs_key(x_api_key: str | None = Header(default=None)) -> str:
     """Ключ АБС для передачи сведений об обслуживании кредитов (заголовок X-API-Key)."""
-    if not x_api_key or not hmac.compare_digest(x_api_key, get_settings().abs_api_key):
+    expected = get_settings().abs_api_key
+    if not x_api_key or not expected or not hmac.compare_digest(x_api_key, expected):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный ключ API")
     return "abs"

@@ -8,6 +8,7 @@ from .models import ConditionRule, Product, ScoringModel, StopFactor, User
 from .scoring import scorecard, stopfactors
 from .scoring.engine import DEFAULT_MATRIX
 from .security import hash_password
+from .config import get_settings
 
 # ПР 3: потребительский кредит от 30 тыс. до 3 млн руб. на 6–84 мес., рефинансирование, кредитная карта
 PRODUCTS = [
@@ -21,9 +22,11 @@ def ensure_base(db: Session, admin_password: str = "admin") -> list[str]:
     """Возвращает список сделанного (для вывода в консоль)."""
     done = []
     if db.query(User).count() == 0:
+        if get_settings().environment.lower() == "production" and len(admin_password) < 12:
+            raise ValueError("Production administrator password must contain at least 12 characters")
         db.add(User(login="admin", full_name="Администратор", role="admin",
                     password_hash=hash_password(admin_password)))
-        done.append(f"создан пользователь admin (пароль: {admin_password}) — смените пароль после входа")
+        done.append("создан пользователь admin — используйте пароль, заданный при инициализации")
     if db.query(Product).count() == 0:
         db.add_all(Product(name=n, min_amount=a, max_amount=b, min_term=c, max_term=d, base_rate=r)
                    for n, a, b, c, d, r in PRODUCTS)

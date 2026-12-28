@@ -22,6 +22,7 @@ interface LoanRow {
   status: string;
   status_name: string;
   max_dpd_12m: number;
+  outcome_observed_through: string | null;
   risk_class: string | null;
   pd: number | null;
 }
@@ -302,7 +303,7 @@ export default function Loans() {
               title: "Просрочка за 12 мес.",
               dataIndex: "max_dpd_12m",
               align: "center",
-              render: (v) => (v ? <Tag color={dpdColor(v)}>{v} дн.</Tag> : "нет"),
+              render: (v, row) => !row.outcome_observed_through ? <Tag>Не подтверждено</Tag> : (v ? <Tag color={dpdColor(v)}>{v} дн.</Tag> : "нет"),
             },
             {
               title: "Состояние",

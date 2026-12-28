@@ -3,6 +3,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends
+from ..request_limits import InputModel
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -55,7 +56,7 @@ def monitoring(user: User = Depends(VIEW), db: Session = Depends(get_db)):
             .limit(60).all()]
 
 
-class MonitorIn(BaseModel):
+class MonitorIn(InputModel):
     period: str | None = None
 
 
@@ -71,7 +72,7 @@ def get_model(model_id: int, user: User = Depends(VIEW), db: Session = Depends(g
     return model_out(svc.get(db, model_id), _users(db), full=True)
 
 
-class CandidateIn(BaseModel):
+class CandidateIn(InputModel):
     source_id: int
     name: str = ""
     comment: str = ""
@@ -84,7 +85,7 @@ def create(body: CandidateIn, user: User = Depends(ANALYST), db: Session = Depen
     return model_out(m, _users(db), full=True)
 
 
-class UpdateIn(BaseModel):
+class UpdateIn(InputModel):
     params: dict | None = None
     name: str | None = None
     comment: str | None = None
@@ -97,7 +98,7 @@ def update(model_id: int, body: UpdateIn, user: User = Depends(ANALYST), db: Ses
     return model_out(m, _users(db), full=True)
 
 
-class ValidateIn(BaseModel):
+class ValidateIn(InputModel):
     date_from: date | None = None
     date_to: date | None = None
 
@@ -117,7 +118,7 @@ def submit(model_id: int, user: User = Depends(ANALYST), db: Session = Depends(g
     return model_out(m, _users(db))
 
 
-class ApproveIn(BaseModel):
+class ApproveIn(InputModel):
     approve: bool
     comment: str = ""
 

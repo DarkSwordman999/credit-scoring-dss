@@ -135,7 +135,7 @@ export default function App() {
             <Route path="/models/:id" element={<ModelCard />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/nsi" element={<Nsi />} />
-            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin" element={user.role === "admin" ? <Admin /> : <Navigate to="/" replace />} />
             <Route path="/audit" element={<Admin only="audit" />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="*" element={<Navigate to="/" replace />} />

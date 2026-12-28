@@ -302,9 +302,11 @@ class _Gen:
         default = rnd.random() < p * seen
         max_dpd = rnd.randint(90, 200) if default else rnd.choices([0, 5, 15, 40], [80, 10, 7, 3])[0] if seen else 0
         status = "default" if default else ("closed" if months > d.term_months else "active")
+        from .services.outcomes import anniversary
         self.db.add(Loan(application_id=app.id, contract_number="КД-" + app.number.removeprefix("КЗ-"),
                          issued_at=issued, amount=d.amount,
-                         term_months=d.term_months, rate=d.rate, status=status, max_dpd_12m=max_dpd))
+                         term_months=d.term_months, rate=d.rate, status=status, max_dpd_12m=max_dpd,
+                         outcome_observed_through=max(issued, min(today, anniversary(issued)))))
 
 
 def reset(db: Session) -> None:
