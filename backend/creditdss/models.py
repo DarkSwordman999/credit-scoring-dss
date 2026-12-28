@@ -152,6 +152,16 @@ class Application(Base):
     officer: Mapped[User | None] = relationship()
 
 
+class ApplicationRequest(Base):
+    """Идемпотентность создания заявки: ключ оператора и отпечаток запроса."""
+    __tablename__ = "application_requests"
+    officer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class ApplicationActiveClient(Base):
     """Внутренний счётчик активных заявок; изменяется только триггерами БД."""
     __tablename__ = "application_active_clients"

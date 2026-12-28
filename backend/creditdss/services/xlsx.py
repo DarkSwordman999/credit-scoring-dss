@@ -14,6 +14,14 @@ _BAD_SHEET = re.compile(r"[\[\]:*?/\\]")           # недопустимы в �
 _BAD_FILE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')   # недопустимы в имени файла Windows
 
 
+def _append_text(ws, values) -> None:
+    """User-provided strings are spreadsheet text, never executable formulas."""
+    ws.append(values)
+    for index, value in enumerate(values, 1):
+        if isinstance(value, str):
+            ws.cell(row=ws.max_row, column=index).data_type = "s"
+
+
 def _register_styles(wb: Workbook) -> None:
     """Стили ячеек таблицы регистрируются один раз и назначаются по имени: создание своих объектов рамки
     и формата для каждой ячейки на тысячах строк занимает десятки секунд."""
@@ -43,24 +51,24 @@ def build(title: str, headers: list[str], rows: list[list], meta: list[tuple[str
     _register_styles(wb)
     ws = wb.active
     ws.title = _BAD_SHEET.sub("-", sheet)[:31] or "Отчёт"
-    ws.append([title])
+    _append_text(ws, [title])
     ws["A1"].font = Font(bold=True, size=14)
     for k, v in meta or []:
-        ws.append([k, v])
-    ws.append([])
+        _append_text(ws, [k, v])
+    _append_text(ws, [])
     head_row = ws.max_row + 1
-    ws.append(headers)
+    _append_text(ws, headers)
     for c in ws[head_row]:
         c.font = Font(bold=True)
         c.fill = PatternFill("solid", fgColor="E3EAF4")
         c.alignment = Alignment(wrap_text=True, vertical="center")
         c.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
     for r in rows:
-        ws.append([_cell(v) for v in r])
+        _append_text(ws, [_cell(v) for v in r])
     _style_rows(ws, head_row + 1, numbers=True)
     for line in footer or []:
-        ws.append([])
-        ws.append([line])
+        _append_text(ws, [])
+        _append_text(ws, [line])
     for i, h in enumerate(headers, start=1):
         width = max([len(str(h))] + [len(str(_cell(r[i - 1]) or "")) for r in rows[:500] if len(r) >= i])
         ws.column_dimensions[get_column_letter(i)].width = min(max(10, width + 2), 60)
@@ -89,10 +97,10 @@ def build_tables(title: str, meta: list[tuple[str, str]], summary: list[tuple[st
     _register_styles(wb)
     ws = wb.active
     ws.title = "Итоги"
-    ws.append([title])
+    _append_text(ws, [title])
     ws["A1"].font = Font(bold=True, size=14)
     for k, v in list(meta) + [("Сформирован", datetime.now().strftime("%d.%m.%Y %H:%M"))] + list(summary):
-        ws.append([k, _cell(v)])
+        _append_text(ws, [k, _cell(v)])
     ws.column_dimensions["A"].width = 40
     ws.column_dimensions["B"].width = 30
     used = {"Итоги"}
@@ -102,14 +110,14 @@ def build_tables(title: str, meta: list[tuple[str, str]], summary: list[tuple[st
             name = name[:28] + f"-{len(used)}"
         used.add(name)
         sh = wb.create_sheet(name)
-        sh.append(t["headers"])
+        _append_text(sh, t["headers"])
         for c in sh[1]:
             c.font = Font(bold=True)
             c.fill = PatternFill("solid", fgColor="E3EAF4")
             c.alignment = Alignment(wrap_text=True, vertical="center")
             c.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
         for r in t["rows"]:
-            sh.append([_cell(v) for v in r])
+            _append_text(sh, [_cell(v) for v in r])
         _style_rows(sh, 2, numbers=False)
         for i, h in enumerate(t["headers"], start=1):
             width = max([len(str(h))] + [len(str(r[i - 1])) for r in t["rows"][:300] if len(r) >= i])

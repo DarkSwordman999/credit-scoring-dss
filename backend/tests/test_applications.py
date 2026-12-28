@@ -233,6 +233,9 @@ def test_documents_and_request_docs(client, login):
     bad = client.post(f"/api/applications/{app['id']}/documents", headers=login("officer"), data={"kind": "x"},
                       files={"file": ("a.exe", b"MZ", "application/octet-stream")})
     assert bad.status_code == 400
+    spoof = client.post(f"/api/applications/{app['id']}/documents", headers=login("officer"), data={"kind": "x"},
+                        files={"file": ("bad.pdf", b"not a PDF", "application/pdf")})
+    assert spoof.status_code == 400
     doc_id = r.json()["documents"][0]["id"]
     dl = client.get(f"/api/applications/{app['id']}/documents/{doc_id}", headers=login("underwriter"))
     assert dl.status_code == 200 and dl.content == b"%PDF-1.4 test"
@@ -242,7 +245,7 @@ def test_documents_and_request_docs(client, login):
                     json={"outcome": "docs", "comment": "Справка 2-НДФЛ за 6 месяцев"})
     assert r.json()["status"] == "docs_required"
     r = client.post(f"/api/applications/{app['id']}/documents", headers=login("officer"), data={"kind": "справка"},
-                    files={"file": ("справка.png", b"\x89PNG", "image/png")})
+                    files={"file": ("справка.png", b"\x89PNG\r\n\x1a\n", "image/png")})
     assert r.status_code == 200
     r = client.post(f"/api/applications/{app['id']}/return", headers=login("officer"))
     assert r.json()["status"] == "review" and len(r.json()["scoring_history"]) == 2
@@ -453,3 +456,22 @@ def test_officer_cannot_read_or_change_another_officer_application(client, login
     assert not client.get("/api/applications", params={"mine": False}, headers=h).json()["items"]
     assert not client.get("/api/clients", headers=h).json()["items"]
     assert client.get(f"/api/applications/{aid}", headers=login("head")).status_code == 200
+
+
+def test_idempotent_creation_parallel_retry(client, login, session):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    body = application_body()
+    headers = {**login("officer"), "Idempotency-Key": "unit-test-retry-key-01"}
+    barrier = Barrier(2)
+
+    def send(_):
+        barrier.wait(timeout=10)
+        return client.post("/api/applications", json=body, headers=headers)
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(send, range(2)))
+    assert [r.status_code for r in results] == [200, 200]
+    assert results[0].json()["id"] == results[1].json()["id"]
+    changed = application_body()
+    assert client.post("/api/applications", json=changed, headers=headers).status_code == 409

@@ -1,11 +1,14 @@
 """Кредитные заявки: регистрация, досье, оценка, решения, документы (ПР 7-8, варианты использования
 «Зарегистрировать заявку», «Просмотреть оценку и факторы», «Принять решение по заявке»,
 «Утвердить решение кредитным комитетом»)."""
+import hashlib
+import json
+import re
 import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 from fastapi.responses import FileResponse
 from ..request_limits import InputModel
 from pydantic import BaseModel, Field
@@ -16,7 +19,7 @@ from .. import audit
 from ..config import get_settings
 from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
-from ..models import (MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application, AuditLog, BkiRequest,
+from ..models import (MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application, ApplicationRequest, AuditLog, BkiRequest,
                       Client, Consent, CreditReport, Decision, Document, Loan, Notification, ScoringResult, User,
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
@@ -30,6 +33,20 @@ OFFICER = require("credit_officer")
 VIEW = require(*STAFF)
 
 ALLOWED_TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}
+FILE_SIGNATURES = {".pdf": b"%PDF-", ".jpg": b"\xff\xd8\xff", ".png": b"\x89PNG\r\n\x1a\n"}
+
+
+def _document_path(stored_name: str):
+    root = get_settings().documents_dir.resolve()
+    path = (root / stored_name).resolve()
+    if path.parent != root or not re.fullmatch(r"[a-f0-9]{32}\.(?:pdf|jpg|png)", stored_name):
+        raise NotFound("Файл документа не найден в хранилище")
+    return path
+
+
+def _safe_label(value: str, limit: int) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", "", value).strip()[:limit]
+
 
 
 class ClientIn(InputModel):
@@ -174,8 +191,7 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
     if status:
         query = query.filter(Application.status.in_(status))
     if q.strip():
-        like = f"%{q.strip()}%"
-        query = query.filter(or_(Application.number.ilike(like), Client.last_name.ilike(like),
+        query = query.filter(or_(Application.number.icontains(q.strip(), autoescape=True), Client.last_name.icontains(q.strip(), autoescape=True),
                                  Client.passport_number == q.strip()))
     if date_from:
         query = query.filter(Application.created_at >= datetime.combine(date_from, datetime.min.time()))
@@ -295,9 +311,25 @@ def _scoring_out(sr: ScoringResult) -> dict:
 
 
 @router.post("", summary="Создать заявку (черновик)")
-def create(body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
+def create(body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Depends(get_db),
+           idempotency_key: str | None = Header(default=None, min_length=16, max_length=128,
+                                                pattern=r"^[A-Za-z0-9._:-]+$")):
+    if idempotency_key:
+        # Same transaction and lock order as active-application admission.
+        svc.lock_applications(db)
+        key_hash = hashlib.sha256(idempotency_key.encode()).hexdigest()
+        payload_hash = hashlib.sha256(json.dumps(body.model_dump(mode="json"), sort_keys=True,
+                                                separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        previous = db.get(ApplicationRequest, (user.id, key_hash))
+        if previous:
+            if previous.payload_hash != payload_hash:
+                raise Conflict("Ключ операции уже использован для другой заявки")
+            return card(db, _get(db, previous.application_id, user), user)
     svc.ensure_product(db, body.application.product_id)
     app = svc.create_draft(db, user, body.model_dump())
+    if idempotency_key:
+        db.add(ApplicationRequest(officer_id=user.id, key_hash=key_hash,
+                                  payload_hash=payload_hash, application_id=app.id))
     db.commit()
     return card(db, app, user)
 
@@ -382,6 +414,7 @@ def refuse(app_id: int, body: CommentIn, user: User = Depends(OFFICER), db: Sess
 async def upload(app_id: int, kind: str = Form(...), file: UploadFile = File(...), user: User = Depends(OFFICER),
                  db: Session = Depends(get_db)):
     app = _get(db, app_id, user)
+    db.refresh(app, with_for_update=True)
     if "upload" not in actions(user, app):
         raise Conflict("В этом состоянии заявки документы не прикрепляются")
     ext = ALLOWED_TYPES.get(file.content_type or "")
@@ -394,28 +427,36 @@ async def upload(app_id: int, kind: str = Form(...), file: UploadFile = File(...
         raise DomainError(f"Файл больше {s.max_upload_mb} МБ")
     if not data:
         raise DomainError("Пустой файл")
+    if not data.startswith(FILE_SIGNATURES[ext]):
+        raise DomainError("Содержимое файла не соответствует заявленному формату")
     s.ensure_dirs()
     stored = uuid.uuid4().hex + ext
-    (s.documents_dir / stored).write_bytes(data)
-    doc = Document(application_id=app.id, kind=kind.strip()[:50] or "документ", filename=(file.filename or stored)[:255],
+    _document_path(stored).write_bytes(data)
+    doc = Document(application_id=app.id, kind=_safe_label(kind, 50) or "документ",
+                   filename=_safe_label((file.filename or stored).replace(chr(92), "/").rsplit("/", 1)[-1], 255) or stored,
                    content_type=file.content_type, size=len(data), stored_name=stored, uploaded_by=user.id)
     db.add(doc)
     audit.log(db, user, "Прикреплён документ", "application", app.number,
               {"документ": [None, f"{doc.kind}: {doc.filename}"]})
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        _document_path(stored).unlink(missing_ok=True)
+        raise
     return card(db, app, user)
 
 
 @router.get("/{app_id}/documents/{doc_id}", summary="Скачать документ")
 def download(app_id: int, doc_id: int, user: User = Depends(require("credit_officer", "underwriter", "head")),
              db: Session = Depends(get_db)):
+    app = _get(db, app_id, user)
     doc = db.get(Document, doc_id)
     if doc is None or doc.application_id != app_id:
         raise NotFound("Документ не найден")
-    path = get_settings().documents_dir / doc.stored_name
+    path = _document_path(doc.stored_name)
     if not path.is_file():
         raise NotFound("Файл документа не найден в хранилище")
-    audit.log(db, user, "Просмотр документа", "application", _get(db, app_id, user).number,
+    audit.log(db, user, "Просмотр документа", "application", app.number,
               {"документ": [None, doc.filename]})
     db.commit()
     return FileResponse(path, media_type=doc.content_type, filename=doc.filename)
@@ -424,15 +465,17 @@ def download(app_id: int, doc_id: int, user: User = Depends(require("credit_offi
 @router.delete("/{app_id}/documents/{doc_id}", summary="Удалить документ (черновик или запрос документов)")
 def delete_document(app_id: int, doc_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
     app = _get(db, app_id, user)
+    db.refresh(app, with_for_update=True)
     if app.status not in ("draft", "docs_required"):
         raise Conflict("Удалять документы можно только в черновике или при запросе документов")
     doc = db.get(Document, doc_id)
     if doc is None or doc.application_id != app_id:
         raise NotFound("Документ не найден")
-    (get_settings().documents_dir / doc.stored_name).unlink(missing_ok=True)
+    path = _document_path(doc.stored_name)
     db.delete(doc)
     audit.log(db, user, "Удалён документ", "application", app.number, {"документ": [doc.filename, None]})
     db.commit()
+    path.unlink(missing_ok=True)
     return card(db, app, user)
 
 

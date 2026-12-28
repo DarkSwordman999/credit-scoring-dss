@@ -109,9 +109,9 @@ def _audit_query(db: Session, date_from, date_to, login, action, entity):
     if login:
         q = q.filter(AuditLog.user_login == login)
     if action:
-        q = q.filter(AuditLog.action.ilike(f"%{action}%"))
+        q = q.filter(AuditLog.action.icontains(action, autoescape=True))
     if entity:
-        q = q.filter(AuditLog.entity_id.ilike(f"%{entity}%"))
+        q = q.filter(AuditLog.entity_id.icontains(entity, autoescape=True))
     return q.order_by(AuditLog.id.desc())
 
 

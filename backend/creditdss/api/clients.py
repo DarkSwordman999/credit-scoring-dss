@@ -47,9 +47,8 @@ def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, p
     if user.role == "credit_officer":
         query = query.filter(apps.c.apps > 0)
     if q.strip():
-        like = f"%{q.strip()}%"
-        query = query.filter(or_(Client.last_name.ilike(like), Client.first_name.ilike(like),
-                                 Client.passport_number == q.strip(), Client.phone.ilike(like)))
+        query = query.filter(or_(Client.last_name.icontains(q.strip(), autoescape=True), Client.first_name.icontains(q.strip(), autoescape=True),
+                                 Client.passport_number == q.strip(), Client.phone.icontains(q.strip(), autoescape=True)))
     if with_loans:
         query = query.filter(loans.c.loans > 0)
     if overdue:

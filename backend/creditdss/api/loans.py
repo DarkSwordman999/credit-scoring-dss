@@ -31,9 +31,8 @@ def _filtered(db: Session, status: list[str] | None, q: str, date_from: date | N
     if status:
         query = query.filter(Loan.status.in_(status))
     if q.strip():
-        like = f"%{q.strip()}%"
-        query = query.filter(or_(Loan.contract_number.ilike(like), Application.number.ilike(like),
-                                 Client.last_name.ilike(like)))
+        query = query.filter(or_(Loan.contract_number.icontains(q.strip(), autoescape=True), Application.number.icontains(q.strip(), autoescape=True),
+                                 Client.last_name.icontains(q.strip(), autoescape=True)))
     if date_from:
         query = query.filter(Loan.issued_at >= date_from)
     if date_to:

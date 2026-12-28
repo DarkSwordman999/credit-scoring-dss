@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     scoring_key: str = ""
 
     # ключ, с которым АБС передаёт сведения об обслуживании кредитов (заголовок X-API-Key)
+    integration_allowed_origins: str = ""  # comma-separated operator-managed HTTPS origins
     abs_api_key: str = "abs-demo-key"
 
     # вход через службу каталогов (В-1): пусто — только локальные учётные записи

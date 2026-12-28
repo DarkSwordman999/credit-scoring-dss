@@ -24,10 +24,12 @@ PII = {
     "clients": {"last_name", "first_name", "middle_name", "passport_number", "reg_address", "phone", "email",
                 "birth_date", "passport_series", "passport_issued"},
     "notifications": {"recipient", "text"},
-    "stoplist": {"full_name", "passport_number"},
+    "stoplist": {"full_name", "passport_number", "passport_series", "birth_date", "reason"},
     "credit_reports": {"raw"},
     "abs_data": {"raw"},
-    "documents": {"filename", "path"},
+    "documents": {"filename", "stored_name", "kind"},
+    "employments": {"employer", "position"},
+    "integration_log": {"message"},
     "audit_log": {"changes"},
 }
 
@@ -36,6 +38,8 @@ def _tables() -> dict:
     out = {}
     for mapper in Base.registry.mappers:
         t = mapper.local_table
+        if t.name == "application_requests":
+            continue
         doc = (mapper.class_.__doc__ or "").strip().split("\n")[0]
         out[t.name] = {"table": t, "title": doc}
     return dict(sorted(out.items()))
@@ -78,7 +82,7 @@ def rows(name: str, page: int = Query(1, ge=1, le=1000), size: int = Query(100, 
             raise DomainError("Отбор по этому столбцу недоступен")
         col = t.c[column]
         if isinstance(col.type, (String, Text)):
-            q = q.where(col.ilike(f"%{value.strip()}%"))
+            q = q.where(col.icontains(value.strip(), autoescape=True))
         else:
             q = q.where(cast(col, String) == value.strip())
     total = db.execute(select(func.count()).select_from(q.subquery())).scalar()

@@ -14,6 +14,13 @@ from creditdss.services import integration as it
 SUBJ = it.Subject("Иванов", "Иван", "Иванович", "1985-04-12", "7015", "123456")
 
 
+
+@pytest.fixture(autouse=True)
+def approved_test_origins(monkeypatch):
+    from creditdss.config import get_settings
+    monkeypatch.setattr(get_settings(), "integration_allowed_origins", "https://bki,https://abs")
+
+
 class FakeResponse:
     def __init__(self, status=200, data=None):
         self.status_code, self._data = status, data or {}
@@ -63,7 +70,7 @@ def test_bki_http_normalizes_report(monkeypatch):
               "max_dpd":35,"current_dpd":0,"dpd30_12m":1,"inquiries_6m":2,"history_months":48,
               "bankruptcy":True,"extra":"x"}
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, report), calls=calls))
-    r = it.bki_report(SUBJ, {"kind": "bki"}, mode="http", url="http://bki/report")
+    r = it.bki_report(SUBJ, {"kind": "bki"}, mode="http", url="https://bki/report")
     assert r["max_dpd"] == 35 and r["bankruptcy"] is True and r["loans_count"] == 2 and r["raw"]["extra"] == "x"
     assert calls[0][1]["subject"]["passport_number"] == "123456" and calls[0][1]["consent"] == {"kind": "bki"}
 
@@ -78,10 +85,10 @@ def test_bki_http_normalizes_report(monkeypatch):
 def test_bki_http_errors(monkeypatch, response, error, outcome):
     monkeypatch.setattr(httpx, "post", fake_post(response, error))
     if outcome is None:
-        assert it.bki_report(SUBJ, {}, mode="http", url="http://bki") is None
+        assert it.bki_report(SUBJ, {}, mode="http", url="https://bki") is None
     else:
         with pytest.raises(outcome):
-            it.bki_report(SUBJ, {}, mode="http", url="http://bki")
+            it.bki_report(SUBJ, {}, mode="http", url="https://bki")
 
 
 def test_abs_http(monkeypatch):
@@ -89,24 +96,24 @@ def test_abs_http(monkeypatch):
               "accounts_count":2,"client_since_months":12,"bank_loans_count":1,
               "deposits_balance":0,"bank_monthly_payments":1000}
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, report)))
-    r = it.abs_client(SUBJ, mode="http", url="http://abs/client")
+    r = it.abs_client(SUBJ, mode="http", url="https://abs/client")
     assert r["is_client"] is True and r["salary_avg"] == 85000.0 and r["accounts_count"] == 2
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"is_client": True})))
     with pytest.raises(it.Unavailable):
-        it.abs_client(SUBJ, mode="http", url="http://abs/client")
+        it.abs_client(SUBJ, mode="http", url="https://abs/client")
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(502)))
     with pytest.raises(it.Unavailable):
-        it.abs_client(SUBJ, mode="http", url="http://abs/client")
+        it.abs_client(SUBJ, mode="http", url="https://abs/client")
 
 
 def test_abs_send_approved_http(monkeypatch):
     calls = []
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"contract_number": "77-1"}), calls=calls))
-    assert it.abs_send_approved({"number": "КЗ-1"}, mode="http", url="http://abs/") == "77-1"
-    assert calls[0][0] == "http://abs/contracts"
+    assert it.abs_send_approved({"number": "КЗ-1"}, mode="http", url="https://abs/") == "77-1"
+    assert calls[0][0] == "https://abs/contracts"
     monkeypatch.setattr(httpx, "post", fake_post(error=httpx.ReadTimeout("долго")))
     with pytest.raises(it.Unavailable):
-        it.abs_send_approved({"number": "КЗ-1"}, mode="http", url="http://abs")
+        it.abs_send_approved({"number": "КЗ-1"}, mode="http", url="https://abs")
 
 
 # ---------------------------------------------------------------- стоп-листы
@@ -206,9 +213,9 @@ def test_contract_requires_nonblank_response_and_stable_idempotency_key(monkeypa
         return FakeResponse(200, {"contract_number":"77-2"})
     monkeypatch.setattr(httpx, "post", post)
     payload = {"number":"КЗ-2026-000001"}
-    assert it.abs_send_approved(payload, "http", "http://abs") == "77-2"
-    assert it.abs_send_approved(payload, "http", "http://abs") == "77-2"
+    assert it.abs_send_approved(payload, "http", "https://abs") == "77-2"
+    assert it.abs_send_approved(payload, "http", "https://abs") == "77-2"
     assert keys[0] == keys[1] and len(keys[0]) == 64
     monkeypatch.setattr(httpx, "post", fake_post(FakeResponse(200, {"contract_number":""})))
     with pytest.raises(it.Unavailable):
-        it.abs_send_approved(payload, "http", "http://abs")
+        it.abs_send_approved(payload, "http", "https://abs")

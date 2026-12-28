@@ -25,6 +25,8 @@ services:
       retries: 20
 
   api:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build: { context: .., dockerfile: deploy/Dockerfile.backend }
     image: ${IMAGE_PREFIX:-creditdss}/backend:${TAG:-latest}
     restart: unless-stopped
@@ -45,6 +47,7 @@ services:
       CREDITDSS_HSTS_ENABLED: ${HSTS_ENABLED:-false}
       CREDITDSS_CSP_POLICY: "${CSP_POLICY:-default-src 'self'; img-src 'self' data: https:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'}"
       CREDITDSS_RATE_LIMIT_REDIS_URL: ${RATE_LIMIT_REDIS_URL:-}
+      CREDITDSS_INTEGRATION_ALLOWED_ORIGINS: ${INTEGRATION_ALLOWED_ORIGINS:-}
     volumes:
       - creditdata:/data
     healthcheck:
@@ -53,6 +56,8 @@ services:
       retries: 30
 
   scoring:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build: { context: .., dockerfile: deploy/Dockerfile.backend }
     image: ${IMAGE_PREFIX:-creditdss}/backend:${TAG:-latest}
     restart: unless-stopped
@@ -62,6 +67,8 @@ services:
     command: ["uvicorn", "creditdss.scoring_service:app", "--no-access-log", "--host", "0.0.0.0", "--port", "8001", "--timeout-keep-alive", "65", "--no-proxy-headers"]
 
   scheduler:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build: { context: .., dockerfile: deploy/Dockerfile.backend }
     image: ${IMAGE_PREFIX:-creditdss}/backend:${TAG:-latest}
     restart: unless-stopped

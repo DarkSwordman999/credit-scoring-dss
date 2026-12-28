@@ -49,6 +49,24 @@ def _numbers(data: dict, integer: tuple[str, ...], monetary: tuple[str, ...], fl
     return result
 
 
+def validate_integration_url(url: str) -> None:
+    """Only operator-configured HTTPS origins may receive personal data."""
+    from urllib.parse import urlsplit
+    from ..config import get_settings
+
+    def origin(value):
+        if not isinstance(value, str) or any(ord(c) < 33 or ord(c) == 127 for c in value) or chr(92) in value:
+            raise ValueError("Invalid integration address")
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+            raise ValueError("Invalid integration address")
+        return parsed.scheme, parsed.hostname.lower(), parsed.port or 443
+
+    permitted = {origin(item.strip()) for item in get_settings().integration_allowed_origins.split(",") if item.strip()}
+    if origin(url) not in permitted:
+        raise ValueError("Integration origin is not approved")
+
+
 # ---------------------------------------------------------------- БКИ
 
 def bki_report(subject: Subject, consent: dict, mode: str = "demo", url: str = "", failure_rate: float = 0.0,
@@ -56,7 +74,8 @@ def bki_report(subject: Subject, consent: dict, mode: str = "demo", url: str = "
     """Кредитный отчёт или None, если субъект в бюро не найден. Unavailable — сервис недоступен (С-3)."""
     if mode == "http":
         try:
-            r = httpx.post(url, json={"subject": subject.__dict__, "consent": consent}, timeout=timeout, trust_env=False)
+            validate_integration_url(url)
+            r = httpx.post(url, json={"subject": subject.__dict__, "consent": consent}, timeout=timeout, trust_env=False, follow_redirects=False)
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -112,7 +131,8 @@ def abs_client(subject: Subject, mode: str = "demo", url: str = "", timeout: flo
     """Данные о клиенте в Банке: счета, зарплатные поступления, действующие кредиты (С-4)."""
     if mode == "http":
         try:
-            r = httpx.post(url, json={"subject": subject.__dict__}, timeout=timeout, trust_env=False)
+            validate_integration_url(url)
+            r = httpx.post(url, json={"subject": subject.__dict__}, timeout=timeout, trust_env=False, follow_redirects=False)
             r.raise_for_status()
             raw = r.json()
             d = _numbers(raw, ("client_since_months","accounts_count","bank_loans_count"),
@@ -155,7 +175,8 @@ def abs_send_approved(payload: dict, mode: str = "demo", url: str = "", timeout:
         try:
             # Стабильный идентификатор операции: АБС должна вернуть тот же договор при повторе.
             key = hashlib.sha256(("creditdss:issue:" + payload["number"]).encode("utf-8")).hexdigest()
-            r = httpx.post(url.rstrip("/") + "/contracts", json=payload, timeout=timeout, trust_env=False,
+            validate_integration_url(url)
+            r = httpx.post(url.rstrip("/") + "/contracts", json=payload, timeout=timeout, trust_env=False, follow_redirects=False,
                            headers={"Idempotency-Key": key})
             r.raise_for_status()
             raw = r.json()

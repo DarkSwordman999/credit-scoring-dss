@@ -80,7 +80,14 @@ def _check(key: str, value):
             raise DomainError("Режим: demo или http")
         return value
     if key in ("bki_url", "abs_url"):
-        return str(value or "").strip()
+        url = str(value or "").strip()
+        if url:
+            from .services.integration import validate_integration_url
+            try:
+                validate_integration_url(url)
+            except ValueError:
+                raise DomainError("Адрес интеграции должен входить в разрешённый HTTPS-список сервера") from None
+        return url
     if key in ("bki_retries", "bki_retry_minutes", "consent_days", "comment_min"):
         try:
             v = int(value)
