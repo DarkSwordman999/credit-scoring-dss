@@ -25,10 +25,18 @@ def require_hash(path, expected):
         raise ValueError(f"SHA256 mismatch: {path.name}")
 
 
+def require_report_hash(path: Path, expected: str) -> None:
+    # Git on Windows may check out tracked text as CRLF. Normalize only
+    # these committed JSON report bytes, never input datasets or weights.
+    raw = path.read_bytes()
+    if hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() != expected:
+        raise ValueError(f"SHA256 mismatch: {path.name}")
+
+
 def evidence():
     manifest = json.loads(MANIFEST.read_text())
     for name, sha in manifest["reports"].items():
-        require_hash(ROOT / name, sha)
+        require_report_hash(ROOT / name, sha)
     def read(name):
         return json.loads((RESEARCH / "docs/results" / name).read_text())
     b = read("bondora_benchmark.json")
@@ -77,9 +85,12 @@ def main():
     source.add_argument("--bondora-xlsx", type=Path)
     source.add_argument("--ods-archive", type=Path)
     parser.add_argument("--ods-prior", type=Path, help="Trusted stage-6 local joblib only; SHA256 required")
+    parser.add_argument("--confirm-authorized-ods", action="store_true", help="Written organizer authorization obtained; no public redistribution implied")
     parser.add_argument("--output", type=Path, help="New private output directory (must not exist)")
     parser.add_argument("--contracts", action="store_true", help="Run golden/property tests with backend test dependencies")
     args = parser.parse_args()
+    if args.ods_archive and not args.confirm_authorized_ods:
+        parser.error("ODS replay requires confirmed written organizer authorization; see research/docs/ML_ODS_TARGET_PROVENANCE.md")
     manifest, bondora, ods = evidence()
     if args.contracts:
         subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/test_model_contract.py"], cwd=ROOT/"backend", check=True)
