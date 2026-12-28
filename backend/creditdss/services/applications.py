@@ -25,7 +25,7 @@ PASSPORT_NUMBER = re.compile(r"^\d{6}$")
 
 def lock_applications(db: Session) -> None:
     # PostgreSQL: сериализуем короткое создание/переназначение черновика и номер документа.
-    # SQLite: изменяющие API используют BEGIN IMMEDIATE; частичный UNIQUE защищает и прямые записи.
+    # SQLite: изменяющие API используют BEGIN IMMEDIATE; триггер с уникальным ключом защищает и прямые записи.
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(174932, 1)"))
 
@@ -53,9 +53,10 @@ def _client(db: Session, c: dict, *, except_application_id: int | None = None) -
     else:
         q = db.query(Application).filter(Application.client_id == client.id,
                                          Application.status.not_in(FINAL_STATUSES))
-        if except_application_id is not None:
-            q = q.filter(Application.id != except_application_id)
-        if q.first() is not None:
+        # Редактирование уже существующей заявки того же клиента не создаёт
+        # дополнительной активной заявки, в том числе в старой конфликтной группе.
+        existing = db.get(Application, except_application_id) if except_application_id is not None else None
+        if (existing is None or existing.client_id != client.id) and q.first() is not None:
             raise Conflict("У клиента уже есть незавершённая заявка. Откройте её вместо создания новой.")
         for k, v in fields.items():
             setattr(client, k, v)

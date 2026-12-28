@@ -29,6 +29,17 @@ def run_online() -> None:
 
 
 def _run(conn) -> None:
+    if conn.dialect.name == "sqlite" and not conn.in_transaction():
+        # pysqlite legacy mode otherwise autocommits DDL before the first DML.
+        # Hold the single writer lock across seeding and trigger installation.
+        with conn.begin():
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            _run_migrations(conn)
+    else:
+        _run_migrations(conn)
+
+
+def _run_migrations(conn) -> None:
     context.configure(connection=conn, target_metadata=target_metadata, render_as_batch=url.startswith("sqlite"),
                       compare_type=True)
     with context.begin_transaction():
