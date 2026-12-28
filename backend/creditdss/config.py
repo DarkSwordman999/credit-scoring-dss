@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # сервис скоринга (А-1, И-2): пусто — расчёт в этом же процессе; иначе адрес сервиса, например http://scoring:8001
     scoring_url: str = ""
     scoring_timeout: float = 10.0
+    scoring_batch_workers: int = Field(default=4, ge=1, le=8)
     # ключ, которым основной сервер подписывает запросы к сервису скоринга (заголовок X-Service-Key)
     scoring_key: str = ""
 

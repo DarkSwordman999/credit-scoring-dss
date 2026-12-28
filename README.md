@@ -110,6 +110,7 @@ creditdss run         # http://127.0.0.1:8000/, API — /api/docs
 - [руководство пользователя](docs/USER_GUIDE.md);
 - [руководство администратора](docs/ADMIN_GUIDE.md);
 - [интеграция с БКИ, АБС и сервисом скоринга](docs/INTEGRATION.md);
+- [параллельная пакетная оценка и ограничения](docs/PARALLEL_SCORING.md);
 - [методика оценки и её проверка](docs/METHODOLOGY.md);
 - [описание релиза](docs/RELEASE_NOTES.md).
 
