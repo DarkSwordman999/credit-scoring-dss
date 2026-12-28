@@ -21,6 +21,12 @@
 
 </div>
 
+![Application walkthrough](docs/screenshots/creditdss-demo.gif)
+
+*Real local walkthrough: dashboard, application registry, new application, expert scorecard and audit log. All displayed personal data is fictional; these are not ML evaluation results. (13.3 s, 1440 × 900)*
+
+[Dashboard](docs/screenshots/latest-dashboard.png) · [Registry](docs/screenshots/latest-registry.png) · [New application](docs/screenshots/latest-application.png) · [Scoring](docs/screenshots/latest-score.png) · [Audit](docs/screenshots/latest-audit.png) · [Reproduce](docs/screenshots/README.md)
+
 ![Application for ₽170,000 with a risk grade, recommended terms and a breakdown of the score](diagrams/manuals/screens/scr_card.png)
 
 **Why grade B?** The applicant wants to borrow ₽170,000 for 18 months. The scorecard estimates a 2.1% probability of default (PD). Receiving a salary through another bank raises the estimated risk, while a history of on-time payments lowers it. The panel on the right shows how many points each factor contributes.

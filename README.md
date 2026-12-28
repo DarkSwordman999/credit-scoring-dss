@@ -23,7 +23,9 @@
 
 ![Демонстрация приложения](docs/screenshots/creditdss-demo.gif)
 
-*Короткая демонстрация рабочего процесса на локальной демобазе. Персональные поля скрыты; в текущей версии main используется экспертная скоринговая карта.*
+*Реальная локальная демонстрация: рабочий стол, реестр, создание заявки, экспертная оценка и журнал аудита. Все показанные персональные сведения вымышлены; данные не являются результатами ML-экспериментов. (13,3 с, 1440 × 900)*
+
+[Рабочий стол](docs/screenshots/latest-dashboard.png) · [Реестр](docs/screenshots/latest-registry.png) · [Новая заявка](docs/screenshots/latest-application.png) · [Скоринг](docs/screenshots/latest-score.png) · [Аудит](docs/screenshots/latest-audit.png) · [Воспроизведение](docs/screenshots/README.md)
 
 ![Заявка на 170 000 ₽ с оценкой риска и объяснением рекомендации](diagrams/manuals/screens/scr_card.png)
 
