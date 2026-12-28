@@ -92,6 +92,7 @@ interface Dash {
   queues: { title: string; items: QueueItem[] }[];
   alerts: string[];
   monitoring?: { period: string; psi: number | null; gini: number | null; gini_ref: number | null } | null;
+  stop_factor_summary_30d?: { n_scored: number; n_stop_recommended: number; rate: number | null; by_code: Record<string, number> };
   admin?: { users: number; last_backup: { name: string; created: string } | null };
 }
 
@@ -181,6 +182,18 @@ export default function Dashboard() {
               />
             </Col>
           </Row>
+        </Card>
+      )}
+      {data.stop_factor_summary_30d && (
+        <Card title="Стоп-факторы за 30 дней" size="small" style={{ marginBottom: 16 }}>
+          <Typography.Paragraph>
+            Отказ рекомендован из-за стоп-факторов: {data.stop_factor_summary_30d.n_stop_recommended} из {data.stop_factor_summary_30d.n_scored} оценённых заявок
+            ({data.stop_factor_summary_30d.rate == null ? "—" : `${data.stop_factor_summary_30d.rate}%`}). Последняя оценка на заявку; не фактические отказы.
+          </Typography.Paragraph>
+          {Object.entries(data.stop_factor_summary_30d.by_code).map(([code, count]) => <Tag key={code}>{code}: {count}</Tag>)}
+          <Typography.Paragraph type="secondary" style={{ margin: "8px 0 0" }}>
+            Несколько факторов могут сработать в одной заявке. Ложные срабатывания без подтверждённых исходов не оцениваются.
+          </Typography.Paragraph>
         </Card>
       )}
       <Row gutter={[16, 16]}>

@@ -475,3 +475,14 @@ def test_idempotent_creation_parallel_retry(client, login, session):
     assert results[0].json()["id"] == results[1].json()["id"]
     changed = application_body()
     assert client.post("/api/applications", json=changed, headers=headers).status_code == 409
+
+
+@pytest.mark.parametrize("amount, status", [(500000, "approved"), (500001, "committee")])
+def test_authority_limit_inclusive(client, login, amount, status):
+    app = create(client, login, application={"amount": 600000, "term_months": 60})
+    sc = register(client, login, app["id"]).json()["scoring"]
+    assert sc["recommendation"] != "reject"
+    r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
+                    json={"outcome": "approve_changed", "amount": amount, "term_months": 60,
+                          "rate": sc["rec_rate"], "comment": "Обоснование изменения условий для проверки границы полномочий"})
+    assert r.status_code == 200 and r.json()["status"] == status, r.text

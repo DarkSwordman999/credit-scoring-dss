@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "evidence_base": "2a16cf5de9736f19506ee9030f87f7f7a6cc532e",
+  "scope": "Tracked aggregate reports only; not a new experiment or model weight attestation.",
+  "source_sha256": {
+    "bondora_xlsx": "463277de6f9c2aae2a726b8064bd8d36682222bc02424a30321c824fd2ef763f",
+    "ods_archive": "fc5343e8ef143b9ca393458b646f9177f4254eb9fba367c6c037642003556ed6",
+    "ods_sequence_prior": "e922445a358f8ce5f93b649da630c3740ec0c45a1c4cd27243e45fa2ffa30b24"
+  },
+  "seed": 42,
+  "reports": {
+    "research/docs/results/bondora_benchmark.json": "d06a6eb44984e2139ca8f2f4cef7c183a4c0f30656fffefb62dc83619ab4e5ff",
+    "research/docs/results/bondora-group-audit.json": "29adeffabc35891e446461c382f7044117660475262c92be0975476dfe3e50aa",
+    "research/docs/results/bki-sequence-benchmark.json": "829427def6e62bfdc6c3e0482f4d191acef666887ad3480f3b1489e55a57a775",
+    "research/docs/results/bki-sequence-blend-onnx-v2.json": "cb168d471703dfdb5b152f84beee0bfd5539477c5253525e25d9b69b8c897950",
+    "research/docs/results/bki-large-xgb-onnx-v1.json": "2e1624ea0634eee24dcff8d6fddce77951cfe6a8cc70ef840c534e18a66ce690",
+    "research/docs/results/portable_large_release_gate.json": "562c98b8560d288ded8f5f5c0286bae11e99920bafb90f94b66875ea57d03d59"
+  }
+}

@@ -151,6 +151,12 @@ def test_dashboards(client, login):
         r = client.get("/api/dashboard", headers=login(user))
         assert r.status_code == 200 and "counts" in r.json()
     assert client.get("/api/dashboard", headers=login("underwriter")).json()["queues"][0]["items"]
+    for role in ("head", "analyst"):
+        summary = client.get("/api/dashboard", headers=login(role)).json()["stop_factor_summary_30d"]
+        assert summary["n_stop_recommended"] <= summary["n_scored"]
+        assert all(n <= summary["n_stop_recommended"] for n in summary["by_code"].values())
+    assert "stop_factor_summary_30d" not in client.get("/api/dashboard", headers=login("officer")).json()
+
 
 
 def test_matured_records_excludes_post_decision_scores(session):
@@ -167,3 +173,20 @@ def test_matured_records_excludes_post_decision_scores(session):
     session.flush()
     after = {l.id: sr for l, sr in matured_records(session)}
     assert after[loan.id].id == score.id
+
+
+def test_stop_factor_summary_uses_latest_score_once(session):
+    from datetime import datetime, timedelta
+    from creditdss.api.dashboard import stop_factor_summary
+    from creditdss.models import Application, ScoringResult
+    app = session.query(Application).first()
+    start = datetime.now() + timedelta(days=1)
+    session.add_all([
+        ScoringResult(application_id=app.id, created_at=start, recommendation="approve", stop_factors=[]),
+        ScoringResult(application_id=app.id, created_at=start+timedelta(seconds=1), recommendation="reject",
+                      stop_factors=[{"code": "SF01"}, {"code": "SF01"}, {"code": "SF02"}]),
+    ])
+    session.flush()
+    assert stop_factor_summary(session, start) == {
+        "n_scored": 1, "n_stop_recommended": 1, "rate": 100.0, "by_code": {"SF01": 1, "SF02": 1},
+    }

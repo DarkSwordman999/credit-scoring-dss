@@ -133,3 +133,7 @@ Structured API and scheduler events, request IDs and privacy-safe route template
 ### PD and decision monitoring
 
 [PD calibration and decision overrides (Russian)](docs/PD_MONITORING.md), [ADR](docs/ADR-001-scorecard.md), [incident runbook](docs/RUNBOOK.md). The demo quality figures are synthetic, not independently validated banking performance. The interface does not claim a calibrated individual PD interval.
+
+### Trust and reproducibility package
+
+[Model Card](MODEL_CARD.md) (Russian), `make reproduce` (offline evidence verification, no training or download), [Contributing](CONTRIBUTING.md), [Developer guide](docs/DEVELOPMENT.md), [Data privacy and offline audit](docs/DATA_PRIVACY.md), [Proposed SLO](docs/SLO.md). Research/portfolio software only, not for real lending decisions.

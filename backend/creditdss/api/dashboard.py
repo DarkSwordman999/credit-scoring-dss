@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import (STATUSES, Application, BkiRequest, IntegrationLog, MonitoringReport, ScoringModel, User)
+from ..models import (STATUSES, Application, BkiRequest, IntegrationLog, MonitoringReport, ScoringModel, ScoringResult, User)
 from ..security import current_user
 from ..services import backup
 
@@ -20,6 +20,29 @@ def _queue(db: Session, statuses: tuple, officer_id: int | None = None, limit: i
     return [{"id": a.id, "number": a.number, "client": a.client.full_name, "amount": float(a.amount),
              "status": a.status, "status_name": STATUSES[a.status], "created_at": a.created_at}
             for a in q.order_by(Application.created_at).limit(limit).all()]
+
+
+def stop_factor_summary(db: Session, since: datetime) -> dict:
+    """One latest scoring per application in period, not the number of rescoring attempts."""
+    ranked = db.query(
+        ScoringResult.id.label("id"),
+        func.row_number().over(partition_by=ScoringResult.application_id,
+                               order_by=(ScoringResult.created_at.desc(), ScoringResult.id.desc())).label("rank"),
+    ).filter(ScoringResult.created_at >= since).subquery()
+    rows = (db.query(ScoringResult.stop_factors)
+            .join(ranked, ranked.c.id == ScoringResult.id).filter(ranked.c.rank == 1).yield_per(500))
+    total = hit = 0
+    by_code: dict[str, int] = {}
+    for (factors,) in rows:
+        total += 1
+        if not factors:
+            continue
+        hit += 1
+        for code in {f["code"] for f in factors if "code" in f}:
+            by_code[code] = by_code.get(code, 0) + 1
+    return {"n_scored": total, "n_stop_recommended": hit,
+            "rate": round(hit / total * 100, 1) if total else None,
+            "by_code": dict(sorted(by_code.items()))}
 
 
 @router.get("")
@@ -36,6 +59,8 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
            "today": db.query(Application).filter(scope, Application.created_at >= datetime.now().replace(
                hour=0, minute=0, second=0, microsecond=0)).count()}
     r = user.role
+    if r in ("head", "risk_analyst"):
+        out["stop_factor_summary_30d"] = stop_factor_summary(db, since)
     if r == "credit_officer":
         out["queues"] = [
             {"title": "Черновики", "items": _queue(db, ("draft",), user.id)},
