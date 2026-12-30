@@ -8,6 +8,7 @@ import { api, download } from "../api";
 import { useAuth } from "../auth";
 import { CLASS_COLORS, d, dt, money, num, OUTCOMES, pct, REC_COLORS, STATUS_COLORS } from "../format";
 import { useAction, useDictionaries, useLoad } from "../hooks";
+import type { ApplicationCardResponse, ApplicationHistoryEntry, DecisionInput, PolicySnapshot, ScoringEvidence } from "../applicationTypes";
 
 const CHECKS: Record<string, string> = {
   passport: "Паспорт (база недействительных)",
@@ -16,7 +17,7 @@ const CHECKS: Record<string, string> = {
 };
 
 // Show the historical rule, not the mutable current policy registry.
-function policyEvidence(snapshot: any): { label: string; detail: string } {
+function policyEvidence(snapshot?: PolicySnapshot | null): { label: string; detail: string } {
   if (!snapshot || snapshot.schema !== 1) {
     return { label: "Снимок матрицы недоступен",
              detail: "Для этой оценки историческое правило не сохранено; по нынешней политике оно не восстанавливается." };
@@ -36,7 +37,7 @@ function policyEvidence(snapshot: any): { label: string; detail: string } {
   return {
     label: `Ячейка ${r.risk_class} × ПДН ${band}`,
     detail: `Диапазон PD: ${pdBand}. Правило: ${OUTCOMES[r.decision] || r.decision}; множитель суммы ${num(r.amount_factor, 3)}; надбавка ${num(r.rate_add, 3)} п.п.`
-      + (snapshot.recommendation !== r.decision ? " Итоговая рекомендация изменена после ограничений суммы." : "")
+      + (snapshot.terms_rejection_reason ? ` Причина: ${snapshot.terms_rejection_reason}.` : snapshot.recommendation !== r.decision ? " Итоговая рекомендация изменена после ограничений условий." : "")
       + " Сохранено при оценке. Экспертная политика исследовательского стенда, не норматив банка."
   };
 }
@@ -47,17 +48,17 @@ export default function ApplicationCard() {
   const { user } = useAuth();
   const dict = useDictionaries();
   const { busy, run } = useAction();
-  const { data: c, loading, setData } = useLoad(() => api.get<any>(`/api/applications/${id}`), [id]);
+  const { data: c, loading, setData } = useLoad(() => api.get<ApplicationCardResponse>(`/api/applications/${id}`), [id]);
   const [decision, setDecision] = useState<"underwriter" | "committee" | null>(null);
 
   if (loading && !c) return <Skeleton active />;
   if (!c) return null;
-  const a = c.actions as string[];
+  const a = c.actions;
   const sc = c.scoring;
   const choice = (k: string, v: string) => dict?.choices[k]?.[v] || v;
 
-  const act = async (path: string, ok: string, body?: any) => {
-    const r = await run(() => api.post<any>(`/api/applications/${id}/${path}`, body), ok);
+  const act = async (path: string, ok: string, body?: unknown) => {
+    const r = await run(() => api.post<ApplicationCardResponse>(`/api/applications/${id}/${path}`, body), ok);
     if (r) setData(r);
   };
 
@@ -135,7 +136,7 @@ export default function ApplicationCard() {
       )}
       {c.status === "docs_required" && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Андеррайтер запросил документы"
-               description={[...c.decisions].reverse().find((x: any) => x.outcome === "docs")?.comment} />
+               description={[...c.decisions].reverse().find((x) => x.outcome === "docs")?.comment} />
       )}
 
       {!!c.privacy_requests_pending?.length && (
@@ -179,7 +180,7 @@ export default function ApplicationCard() {
             <Divider style={{ margin: "8px 0" }} />
             <Space wrap>
               {["pd", "bki"].map((k) => {
-                const x = c.consents.find((y: any) => y.kind === k);
+                const x = c.consents.find((y) => y.kind === k);
                 return (
                   <Tag key={k} color={x ? "green" : "red"}>
                     {k === "pd" ? "Согласие на обработку ПДн" : "Согласие на запрос в БКИ"}
@@ -190,7 +191,7 @@ export default function ApplicationCard() {
             </Space>
             {user?.role === "head" && (
               <Space wrap style={{ marginTop: 8 }}>
-                {["pd", "bki"].filter(k => !c.privacy_requests_pending?.some((r: any) => r.kind === k)).map(k =>
+                {["pd", "bki"].filter(k => !c.privacy_requests_pending?.some((r) => r.kind === k)).map(k =>
                   <Popconfirm key={k}
                     title="Полномочия заявителя проверены через доверенный канал?"
                     description="Будет зарегистрирован запрос, но согласие и данные не изменятся."
@@ -199,7 +200,7 @@ export default function ApplicationCard() {
                       const result = await run(() => api.post(`/api/applications/${id}/privacy-withdrawal-request`, {
                         kind: k, identity_verified: true
                       }), "Запрос зарегистрирован, ожидает рассмотрения");
-                      if (result) setData(await api.get(`/api/applications/${id}`));
+                      if (result) setData(await api.get<ApplicationCardResponse>(`/api/applications/${id}`));
                     }}>
                     <Button size="small">Запрос отзыва {k === "pd" ? "ПДн" : "БКИ"}</Button>
                   </Popconfirm>
@@ -219,7 +220,7 @@ export default function ApplicationCard() {
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Решений ещё нет" />
             ) : (
               <Timeline
-                items={c.decisions.map((x: any) => ({
+                items={c.decisions.map((x) => ({
                   color: x.outcome === "reject" ? "red" : x.outcome === "committee" || x.outcome === "docs" ? "orange" : "green",
                   children: (
                     <>
@@ -258,7 +259,7 @@ export default function ApplicationCard() {
                   label: `Уведомления (${c.notifications.length})`,
                   children: (
                     <List size="small" dataSource={c.notifications} locale={{ emptyText: "Нет" }}
-                          renderItem={(n: any) => (
+                          renderItem={(n) => (
                             <List.Item>
                               <List.Item.Meta title={`${n.channel === "sms" ? "SMS" : "E-mail"} ${n.recipient} · ${dt(n.created_at)}`}
                                               description={n.text} />
@@ -284,7 +285,7 @@ export default function ApplicationCard() {
   );
 }
 
-function Scoring({ sc, c }: { sc: any; c: any }) {
+function Scoring({ sc, c }: { sc: ScoringEvidence | null; c: ApplicationCardResponse }) {
   if (!sc) {
     return (
       <Card title="Оценка кредитоспособности" size="small" style={{ marginBottom: 16 }}>
@@ -293,9 +294,9 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
       </Card>
     );
   }
-  const up = sc.factors.filter((f: any) => f.effect === "risk_up");
-  const down = sc.factors.filter((f: any) => f.effect === "risk_down");
-  const pdnPct = Math.round(sc.pdn * 100);
+  const up = sc.factors.filter((f) => f.effect === "risk_up");
+  const down = sc.factors.filter((f) => f.effect === "risk_down");
+  const pdnPct = sc.pdn === null ? null : Math.round(sc.pdn * 100);
   return (
     <Card size="small" style={{ marginBottom: 16 }}
           title={<>Оценка кредитоспособности {sc.fallback && <Tag color="orange">резервная методика</Tag>}</>}
@@ -303,7 +304,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
       {sc.stop_factors.length > 0 && (
         <Alert type="error" showIcon icon={<WarningOutlined />} style={{ marginBottom: 12 }}
                message="Сработали стоп-факторы кредитной политики"
-               description={<ul style={{ margin: 0, paddingLeft: 18 }}>{sc.stop_factors.map((s: any) => (
+               description={<ul style={{ margin: 0, paddingLeft: 18 }}>{sc.stop_factors.map((s) => (
                  <li key={s.code}><b>{s.code}</b> — {s.description}</li>))}</ul>} />
       )}
       <Row gutter={16} align="middle">
@@ -320,9 +321,10 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
         </Col>
         <Col span={10}>
           <Typography.Text type="secondary">Долговая нагрузка (ПДН)</Typography.Text>
-          <Progress percent={Math.min(pdnPct, 100)} format={() => `${pdnPct} %`}
-                    status={sc.pdn > 0.8 ? "exception" : sc.pdn > 0.5 ? "normal" : "success"}
-                    strokeColor={sc.pdn > 0.8 ? undefined : sc.pdn > 0.5 ? "#faad14" : undefined} />
+          {pdnPct === null || sc.pdn === null ? <div>—</div> :
+            <Progress percent={Math.min(pdnPct, 100)} format={() => `${pdnPct} %`}
+                      status={sc.pdn > 0.8 ? "exception" : sc.pdn > 0.5 ? "normal" : "success"}
+                      strokeColor={sc.pdn > 0.8 ? undefined : sc.pdn > 0.5 ? "#faad14" : undefined} />}
         </Col>
       </Row>
       {sc.pd !== null && <Alert type="warning" showIcon style={{ marginTop: 12 }}
@@ -331,7 +333,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
       <Divider style={{ margin: "12px 0" }} />
       <Space direction="vertical" style={{ width: "100%" }}>
         <div>
-          Рекомендация: <Tag color={REC_COLORS[sc.recommendation]} style={{ fontSize: 14 }}>{sc.recommendation_name}</Tag>
+          Рекомендация: <Tag color={REC_COLORS[sc?.recommendation ?? ""]} style={{ fontSize: 14 }}>{sc?.recommendation_name}</Tag>
         </div>
         <Typography.Text type="secondary">
           <Tooltip title={policyEvidence(sc.policy_snapshot).detail}>
@@ -339,10 +341,10 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
           </Tooltip>
           {" — "}{policyEvidence(sc.policy_snapshot).detail}
         </Typography.Text>
-        {sc.rec_amount !== null && (
+        {sc?.rec_amount != null && (
           <div>
-            Рекомендуемые условия: <b>{money(sc.rec_amount)} руб.</b> на <b>{sc.rec_term} мес.</b> под <b>{num(sc.rec_rate)} %</b>
-            {sc.rec_amount < c.application.amount && (
+            Рекомендуемые условия: <b>{money(sc?.rec_amount)} руб.</b> на <b>{sc?.rec_term} мес.</b> под <b>{num(sc?.rec_rate)} %</b>
+            {sc?.rec_amount < c.application.amount && (
               <Typography.Text type="secondary"> (запрошено {money(c.application.amount)} руб.)</Typography.Text>
             )}
           </div>
@@ -356,7 +358,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <Typography.Text strong className="factor-up"><ArrowUpOutlined /> Повышают риск</Typography.Text>
-              <List size="small" dataSource={up} locale={{ emptyText: "Нет" }} renderItem={(f: any) => (
+              <List size="small" dataSource={up} locale={{ emptyText: "Нет" }} renderItem={(f) => (
                 <List.Item>
                   <Tooltip title={`Значение: ${f.value}; баллов ${f.points}`}>
                     <span><b>{f.label}</b>: {f.bin}</span>
@@ -367,7 +369,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
             </Col>
             <Col xs={24} md={12}>
               <Typography.Text strong className="factor-down"><ArrowDownOutlined /> Снижают риск</Typography.Text>
-              <List size="small" dataSource={down} locale={{ emptyText: "Нет" }} renderItem={(f: any) => (
+              <List size="small" dataSource={down} locale={{ emptyText: "Нет" }} renderItem={(f) => (
                 <List.Item>
                   <Tooltip title={`Значение: ${f.value}; баллов ${f.points}`}>
                     <span><b>{f.label}</b>: {f.bin}</span>
@@ -382,7 +384,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
       {c.scoring_history.length > 1 && (
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
           Оценок по заявке: {c.scoring_history.length}. Предыдущие:{" "}
-          {c.scoring_history.slice(1).map((h: any) => (
+          {c.scoring_history.slice(1).map((h) => (
             <Tooltip key={h.id} title={policyEvidence(h.policy_snapshot).detail}>
               <span style={{ display: "block" }}>{dt(h.created_at)} — {policyEvidence(h.policy_snapshot).label}</span>
             </Tooltip>
@@ -393,7 +395,7 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
   );
 }
 
-function Dossier({ c }: { c: any }) {
+function Dossier({ c }: { c: ApplicationCardResponse }) {
   const r = c.credit_report;
   const b = c.abs;
   return (
@@ -442,7 +444,7 @@ function Dossier({ c }: { c: any }) {
             key: "chk",
             label: "Проверки",
             children: c.verifications.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Проверки не выполнялись" /> : (
-              <List size="small" dataSource={c.verifications} renderItem={(v: any) => (
+              <List size="small" dataSource={c.verifications} renderItem={(v) => (
                 <List.Item>
                   <span>{CHECKS[v.check] || v.check}</span>
                   <Tag color={v.passed ? "green" : "red"}>{v.message}</Tag>
@@ -464,7 +466,7 @@ function Dossier({ c }: { c: any }) {
   );
 }
 
-function Documents({ c, onChange }: { c: any; onChange: (x: any) => void }) {
+function Documents({ c, onChange }: { c: ApplicationCardResponse; onChange: (x: ApplicationCardResponse) => void }) {
   const { message } = App.useApp();
   const { run } = useAction();
   const [kind, setKind] = useState("паспорт");
@@ -482,10 +484,10 @@ function Documents({ c, onChange }: { c: any; onChange: (x: any) => void }) {
                         fd.append("kind", kind);
                         fd.append("file", file as Blob);
                         try {
-                          onChange(await api.post(`/api/applications/${c.id}/documents`, fd));
+                          onChange(await api.post<ApplicationCardResponse>(`/api/applications/${c.id}/documents`, fd));
                           message.success("Документ прикреплён");
-                        } catch (e: any) {
-                          message.error(e.message);
+                        } catch (e: unknown) {
+                          message.error(e instanceof Error ? e.message : "Ошибка загрузки");
                         }
                       }}>
                 <Button size="small" icon={<UploadOutlined />}>Прикрепить</Button>
@@ -493,13 +495,13 @@ function Documents({ c, onChange }: { c: any; onChange: (x: any) => void }) {
             </Space>
           )}>
       <List size="small" dataSource={c.documents} locale={{ emptyText: "Документы не прикреплены (PDF, JPG, PNG до 20 МБ)" }}
-            renderItem={(x: any) => (
+            renderItem={(x) => (
               <List.Item actions={[
                 <Button key="d" size="small" type="link" icon={<DownloadOutlined />}
                         onClick={() => run(() => download(`/api/applications/${c.id}/documents/${x.id}`))} />,
                 ...(canDelete ? [
                   <Popconfirm key="x" title="Удалить документ?" onConfirm={async () => {
-                    const r = await run(() => api.del(`/api/applications/${c.id}/documents/${x.id}`), "Удалён");
+                    const r = await run(() => api.del<ApplicationCardResponse>(`/api/applications/${c.id}/documents/${x.id}`), "Удалён");
                     if (r) onChange(r);
                   }}>
                     <Button size="small" type="link" danger>удалить</Button>
@@ -514,7 +516,7 @@ function Documents({ c, onChange }: { c: any; onChange: (x: any) => void }) {
 }
 
 function History({ id }: { id: number }) {
-  const { data } = useLoad(() => api.get<any[]>(`/api/applications/${id}/history`), [id]);
+  const { data } = useLoad(() => api.get<ApplicationHistoryEntry[]>(`/api/applications/${id}/history`), [id]);
   return (
     <Timeline style={{ marginTop: 8 }} items={(data || []).map((h) => ({
       children: (
@@ -522,7 +524,7 @@ function History({ id }: { id: number }) {
           <b>{h.action}</b> · {h.user} · {dt(h.created_at)}
           {Object.keys(h.changes || {}).length > 0 && (
             <div style={{ fontSize: 12, color: "#666" }}>
-              {Object.entries(h.changes).map(([k, v]: any) => `${k}: ${Array.isArray(v) ? `${v[0] ?? "—"} → ${v[1] ?? "—"}` : v}`).join("; ")}
+              {Object.entries(h.changes || {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? `${v[0] ?? "—"} → ${v[1] ?? "—"}` : v}`).join("; ")}
             </div>
           )}
         </>
@@ -532,14 +534,14 @@ function History({ id }: { id: number }) {
 }
 
 function DecisionModal({ c, stage, limit, onClose, onDone }: {
-  c: any; stage: "underwriter" | "committee"; limit: number | null; onClose: () => void; onDone: (r: any) => void;
+  c: ApplicationCardResponse; stage: "underwriter" | "committee"; limit: number | null; onClose: () => void; onDone: (r: ApplicationCardResponse) => void;
 }) {
-  const sc = c.scoring || {};
-  const [form] = Form.useForm();
+  const sc = c.scoring;
+  const [form] = Form.useForm<DecisionInput>();
   const { busy, run } = useAction();
   const [minLen, setMinLen] = useState(20);
   useEffect(() => {
-    api.get<any>("/api/settings").then((r) => setMinLen(r.values.comment_min)).catch(() => undefined);
+    api.get<{ values: { comment_min: number } }>("/api/settings").then((r) => setMinLen(r.values.comment_min)).catch(() => undefined);
   }, []);
   const outcome = Form.useWatch("outcome", form) as string | undefined;
   const amount = Form.useWatch("amount", form) as number | undefined;
@@ -547,30 +549,30 @@ function DecisionModal({ c, stage, limit, onClose, onDone }: {
   const comment = (Form.useWatch("comment", form) as string | undefined) || "";
   const approve = outcome === "approve" || outcome === "approve_changed";
   const differs = !!outcome && outcome !== "docs" && (
-    outcome !== sc.recommendation ||
-    (approve && ((sc.rec_amount !== null && amount !== undefined && amount > sc.rec_amount) ||
-      (sc.rec_rate !== null && rate !== undefined && rate < sc.rec_rate))));
+    outcome !== sc?.recommendation ||
+    (approve && ((sc?.rec_amount != null && amount !== undefined && amount > sc?.rec_amount) ||
+      (sc?.rec_rate != null && rate !== undefined && rate < sc?.rec_rate))));
   const overLimit = approve && limit !== null && amount !== undefined && amount > limit;
-  const last = [...c.decisions].reverse().find((x: any) => x.outcome === "committee");
+  const last = [...c.decisions].reverse().find((x) => x.outcome === "committee");
 
-  const submit = async (v: any) => {
-    const r = await run(() => api.post(`/api/applications/${c.id}/${stage === "committee" ? "committee" : "decision"}`, {
+  const submit = async (v: DecisionInput) => {
+    const r = await run(() => api.post<ApplicationCardResponse>(`/api/applications/${c.id}/${stage === "committee" ? "committee" : "decision"}`, {
       outcome: v.outcome, amount: v.amount ?? null, term_months: v.term_months ?? null, rate: v.rate ?? null, comment: v.comment || "",
     }), "Решение сохранено");
     if (r) onDone(r);
   };
 
   const init = stage === "committee" && last
-    ? { outcome: sc.recommendation === "reject" ? "approve_changed" : sc.recommendation, amount: last.amount, term_months: last.term_months, rate: last.rate }
-    : { outcome: sc.recommendation, amount: sc.rec_amount ?? c.application.amount, term_months: sc.rec_term ?? c.application.term_months,
-        rate: sc.rec_rate ?? c.application.base_rate };
+    ? { outcome: sc?.recommendation === "reject" ? "approve_changed" : sc?.recommendation, amount: last.amount, term_months: last.term_months, rate: last.rate }
+    : { outcome: sc?.recommendation, amount: sc?.rec_amount ?? c.application.amount, term_months: sc?.rec_term ?? c.application.term_months,
+        rate: sc?.rec_rate ?? c.application.base_rate };
 
   return (
     <Modal open title={stage === "committee" ? "Решение кредитного комитета" : "Решение по заявке"} onCancel={onClose}
            okText="Сохранить решение" confirmLoading={busy} onOk={() => form.submit()} width={620} destroyOnClose>
       <Typography.Paragraph type="secondary">
-        Рекомендация системы: <Tag color={REC_COLORS[sc.recommendation]}>{sc.recommendation_name || "—"}</Tag>
-        {sc.rec_amount !== null && sc.rec_amount !== undefined && `${money(sc.rec_amount)} руб. на ${sc.rec_term} мес. под ${num(sc.rec_rate)} %`}
+        Рекомендация системы: <Tag color={REC_COLORS[sc?.recommendation ?? ""]}>{sc?.recommendation_name || "—"}</Tag>
+        {sc?.rec_amount != null && sc?.rec_amount !== undefined && `${money(sc?.rec_amount)} руб. на ${sc?.rec_term} мес. под ${num(sc?.rec_rate)} %`}
       </Typography.Paragraph>
       <Form form={form} layout="vertical" initialValues={init} onFinish={submit}>
         <Form.Item name="outcome" label="Решение" rules={[{ required: true }]}>

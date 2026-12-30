@@ -3,6 +3,7 @@
 Запуск: pytest tests_e2e (нужны собранный интерфейс в creditdss/static и `playwright install chromium`;
 E2E_CHANNEL=msedge — запуск в установленном Edge). Сервер поднимается на временной БД с демо-данными."""
 import os
+from datetime import date, timedelta
 import socket
 import subprocess
 import sys
@@ -83,12 +84,10 @@ def pick(page, label, option):
     page.locator(".ant-select-dropdown:visible .ant-select-item-option", has_text=option).first.click()
 
 
-def test_register_decide_issue(server, page):
-    """Специалист регистрирует заявку, андеррайтер одобряет, специалист фиксирует выдачу."""
-    login(page, server, "officer")
+def fill_new(page, number="123987", consent=True):
     page.click("text=Новая заявка")
     page.get_by_label("Серия паспорта").fill("7099")
-    page.get_by_label("Номер", exact=True).fill("123987")
+    page.get_by_label("Номер", exact=True).fill(number)
     page.get_by_label("Фамилия").fill("Проверкин")
     page.get_by_label("Имя", exact=True).fill("Тест")
     page.get_by_label("Отчество").fill("Тестович")
@@ -105,6 +104,19 @@ def test_register_decide_issue(server, page):
     pick(page, "Кредитный продукт", "Потребительский кредит")
     page.get_by_label("Сумма, руб.").fill("200000")
     page.get_by_label("Срок, мес.").fill("36")
+    pd = page.get_by_label("Согласие на обработку персональных данных (152-ФЗ)")
+    bki = page.get_by_label("Согласие на запрос кредитного отчёта в БКИ (218-ФЗ)")
+    assert not pd.is_checked() and not bki.is_checked()
+    if consent:
+        page.get_by_text("Срок по умолчанию:", exact=False).wait_for()
+        pd.check()
+        bki.check()
+
+
+def test_register_decide_issue(server, page):
+    """Специалист регистрирует заявку, андеррайтер одобряет, специалист фиксирует выдачу."""
+    login(page, server, "officer")
+    fill_new(page)
     page.click("button:has-text('Зарегистрировать заявку')")
     page.wait_for_selector("text=Оценка кредитоспособности")
     number = page.locator("h3").first.inner_text().replace("Заявка ", "").strip()
@@ -184,7 +196,7 @@ def test_admin(server, page):
     page.click("text=Администрирование")
     page.wait_for_selector("text=Лимит полномочий")
     page.click("text=Резервные копии")
-    page.click("button:has-text('Создать копию сейчас')")
+    page.click("button:has-text('Создать копию БД')")
     page.wait_for_selector("text=creditdss-")
 
 
@@ -219,3 +231,129 @@ def test_model_comparison_modes(server, page):
     page.get_by_text("Сравнение на реальных данных ODS", exact=True).wait_for()
     page.get_by_text("Не подключён", exact=True).wait_for()
     page.get_by_text("Базовая редакция", exact=True).wait_for()
+
+def test_passport_out_of_order(server, page):
+    # Simulate transport which cannot cancel a completed remote lookup.
+    page.add_init_script("""(() => {
+        const original = window.fetch;
+        window.fetch = (url, opts) => original(url,
+            String(url).includes('/clients/search?') ? {...opts, signal: undefined} : opts);
+    })()""")
+    login(page, server, "officer")
+    held = []
+    def answer(route):
+        number = "777001" if "777001" in route.request.url else "777002"
+        surname = "Первый" if number == "777001" else "Второй"
+        payload = {"client": {"id": 1, "last_name": surname, "first_name": surname,
+            "middle_name": "", "birth_date": "1980-01-01", "passport_series": "7099",
+            "passport_number": number, "passport_issued": "2015-01-01", "citizenship": "РФ",
+            "reg_address": "", "phone": "", "email": ""},
+            "applications": [{"id": 1, "number": "КЗ-ТЕСТ"}]}
+        if number == "777001":
+            held.append((route, payload))
+        else:
+            route.fulfill(json=payload)
+    page.route("**/api/applications/clients/search?*", answer)
+    page.click("text=Новая заявка")
+    page.get_by_label("Серия паспорта").fill("7099")
+    number = page.get_by_label("Номер", exact=True)
+    number.fill("777001")
+    with page.expect_request(lambda r: "clients/search?" in r.url and "777001" in r.url):
+        number.press("Tab")
+    number.fill("777002")
+    number.press("Tab")
+    pw.expect(page.get_by_label("Фамилия")).to_have_value("Второй")
+    assert len(held) == 1
+    with page.expect_response(lambda r: "clients/search?" in r.url and "777001" in r.url):
+        held[0][0].fulfill(json=held[0][1])
+    page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    pw.expect(page.get_by_label("Фамилия")).to_have_value("Второй")
+    number.fill("777009")
+    pw.expect(page.get_by_label("Фамилия")).to_have_value("")
+
+
+def test_lost_create_exact_retry(server, page):
+    login(page, server, "officer")
+    fill_new(page, "777003")
+    held = []
+    requests = []
+    def capture(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        requests.append((route.request.headers["idempotency-key"], route.request.post_data_json))
+        if len(requests) == 1:
+            response = route.fetch()
+            assert response.ok
+            held.append((route, response.json()))
+        else:
+            route.continue_()
+    page.route("**/api/applications", capture)
+    save = page.get_by_role("button", name="Сохранить черновик")
+    register = page.get_by_role("button", name="Зарегистрировать заявку")
+    save.focus()
+    with page.expect_request(lambda r: r.url.endswith('/api/applications') and r.method == 'POST'):
+        save.press("Enter")
+    pw.expect(save).to_be_disabled()
+    pw.expect(register).to_be_disabled()
+    assert len(held) == 1
+    held[0][0].abort()
+    retry = page.get_by_role("button", name="Повторить сохранение")
+    pw.expect(retry).to_be_enabled()
+    pw.expect(page.get_by_label("Фамилия")).to_be_disabled()
+    retry.focus()
+    retry.press("Enter")
+    card_id = held[0][1]["id"]
+    page.wait_for_url(f"{server}/applications/{card_id}")
+    assert len(requests) == 2 and requests[0] == requests[1]
+    token = page.evaluate("localStorage.getItem('creditdss.token')")
+    result = httpx.get(server + "/api/applications/clients/search",
+        params={"passport_series": "7099", "passport_number": "777003"},
+        headers={"Authorization": f"Bearer {token}"}, trust_env=False).json()
+    assert [app["id"] for app in result["applications"]] == [card_id]
+
+
+def test_lost_register_is_not_replayed(server, page):
+    # Real backend forced into collecting; abort after successful commit.
+    admin_token = httpx.post(server + "/api/auth/token", data={"username": "admin", "password": "admin"}, trust_env=False).json()["access_token"]
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    settings_url = server + "/api/admin/settings"
+    original = httpx.get(settings_url, headers=headers, trust_env=False).json()["values"]["bki_demo_failure_rate"]
+    try:
+        assert httpx.put(settings_url, headers=headers, json={"bki_demo_failure_rate": 1.0}, trust_env=False).is_success
+        login(page, server, "officer")
+        fill_new(page, "777004")
+        responses = []
+        def lost(route):
+            response = route.fetch()
+            assert response.ok
+            responses.append(response.json())
+            route.abort()
+        page.route("**/api/applications/*/register", lost)
+        page.get_by_role("button", name="Зарегистрировать заявку").click()
+        page.get_by_text("Сбор данных не завершён", exact=True).wait_for()
+        assert len(responses) == 1 and responses[0]["status"] == "collecting"
+        assert not page.get_by_text("Заявка зарегистрирована, данные собраны и оценены", exact=True).is_visible()
+        assert page.url.endswith(f"/applications/{responses[0]['id']}")
+    finally:
+        assert httpx.put(settings_url, headers=headers, json={"bki_demo_failure_rate": original}, trust_env=False).is_success
+
+
+def test_consent_dates_independent_after_edit(server, page):
+    login(page, server, "officer")
+    fill_new(page, "777005")
+    labels = ["ПДн: дата подписания", "ПДн: действительно до", "БКИ: дата подписания", "БКИ: действительно до"]
+    values = [date.today() + timedelta(days=n) for n in (-5, 95, -2, 45)]
+    for label, value in zip(labels, values):
+        page.get_by_label(label, exact=True).fill(value.strftime("%d.%m.%Y"))
+        page.keyboard.press("Enter")
+    page.get_by_role("button", name="Сохранить черновик").click()
+    page.get_by_text("Изменить", exact=True).click()
+    for label, value in zip(labels, values):
+        pw.expect(page.get_by_label(label, exact=True)).to_have_value(value.strftime("%d.%m.%Y"))
+    page.get_by_role("button", name="Сохранить черновик").click()
+    page.wait_for_url(lambda url: url.endswith("/edit") is False and "/applications/" in url)
+    token = page.evaluate("localStorage.getItem('creditdss.token')")
+    card = httpx.get(page.url.replace("/applications/", "/api/applications/"), headers={"Authorization": f"Bearer {token}"}, trust_env=False).json()
+    assert {c["kind"]: (c["signed_at"], c["valid_until"]) for c in card["consents"]} == {
+        "pd": (values[0].isoformat(), values[1].isoformat()), "bki": (values[2].isoformat(), values[3].isoformat())}

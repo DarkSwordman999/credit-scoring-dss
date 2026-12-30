@@ -21,8 +21,8 @@ export function setToken(t: string | null) {
 
 export class ApiError extends Error {
   status: number;
-  data: any;
-  constructor(status: number, message: string, data: any) {
+  data: unknown;
+  constructor(status: number, message: string, data: unknown) {
     super(message);
     this.status = status;
     this.data = data;
@@ -34,12 +34,17 @@ export function setUnauthorizedHandler(f: () => void) {
   onUnauthorized = f;
 }
 
-function message(status: number, data: any): string {
-  if (data && typeof data.detail === "string") return data.detail;
-  if (data && Array.isArray(data.detail)) {
-    return data.detail
-      .map((e: any) => `${(e.loc || []).slice(1).join(".")}: ${e.msg}`)
-      .join("; ");
+function message(status: number, data: unknown): string {
+  if (data && typeof data === "object" && "detail" in data) {
+    if (typeof data.detail === "string") return data.detail;
+    if (Array.isArray(data.detail)) {
+      return data.detail.map((entry: unknown) => {
+        if (!entry || typeof entry !== "object") return "Некорректное значение";
+        const field = "loc" in entry && Array.isArray(entry.loc) ? entry.loc.slice(1).join(".") : "";
+        const text = "msg" in entry && typeof entry.msg === "string" ? entry.msg : "Некорректное значение";
+        return field ? `${field}: ${text}` : text;
+      }).join("; ");
+    }
   }
   if (status === 403) return "Недостаточно прав";
   if (status >= 500) return "Ошибка сервера";
@@ -58,8 +63,13 @@ function qs(params?: Record<string, any>): string {
   return s ? `?${s}` : "";
 }
 
-async function request(method: string, url: string, body?: any, params?: Record<string, any>, raw = false) {
-  const headers: Record<string, string> = {};
+interface RequestOptions {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+}
+
+async function request(method: string, url: string, body?: unknown, params?: Record<string, any>, raw = false, options?: RequestOptions) {
+  const headers: Record<string, string> = { ...options?.headers };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
@@ -68,10 +78,10 @@ async function request(method: string, url: string, body?: any, params?: Record<
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const r = await fetch(url + qs(params), { method, headers, body: payload });
+  const r = await fetch(url + qs(params), { method, headers, body: payload, signal: options?.signal });
   if (r.status === 401 && !url.endsWith("/auth/token")) onUnauthorized();
   if (!r.ok) {
-    let data: any = null;
+    let data: unknown = null;
     try {
       data = await r.json();
     } catch {
@@ -85,9 +95,9 @@ async function request(method: string, url: string, body?: any, params?: Record<
 }
 
 export const api = {
-  get: <T = any>(url: string, params?: Record<string, any>) => request("GET", url, undefined, params) as Promise<T>,
-  post: <T = any>(url: string, body?: any, params?: Record<string, any>) => request("POST", url, body, params) as Promise<T>,
-  put: <T = any>(url: string, body?: any) => request("PUT", url, body) as Promise<T>,
+  get: <T = any>(url: string, params?: Record<string, any>, options?: RequestOptions) => request("GET", url, undefined, params, false, options) as Promise<T>,
+  post: <T = any>(url: string, body?: unknown, params?: Record<string, any>, options?: RequestOptions) => request("POST", url, body, params, false, options) as Promise<T>,
+  put: <T = any>(url: string, body?: unknown) => request("PUT", url, body) as Promise<T>,
   del: <T = any>(url: string) => request("DELETE", url) as Promise<T>,
 };
 

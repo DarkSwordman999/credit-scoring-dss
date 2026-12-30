@@ -206,13 +206,15 @@ function Backups() {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        Копия создаётся автоматически каждый день в 02:00, хранятся 14 последних (Н-1). Восстановление — командой
-        «creditdss restore &lt;копия&gt;» при остановленной программе.
+        Копии ниже содержат только БД, не вложения. При включённом планировщике копия БД создаётся в 02:00,
+        хранятся 14 последних (Н-1). Восстановление БД — «creditdss restore &lt;копия&gt;» при остановленной программе.
+        Полный комплект с документами: creditdss backup-bundle --quiesced при остановленной программе и планировщике;
+        отдельное восстановление restore-bundle. Подробнее в ADMIN_GUIDE.
       </Typography.Paragraph>
       <div className="toolbar">
         <Button type="primary" icon={<CloudDownloadOutlined />} loading={busy}
-                onClick={async () => { if (await run(() => api.post("/api/admin/backups"), "Копия создана")) reload(); }}>
-          Создать копию сейчас
+                onClick={async () => { if (await run(() => api.post("/api/admin/backups"), "Копия БД создана")) reload(); }}>
+          Создать копию БД
         </Button>
       </div>
       <Table rowKey="name" size="small" loading={loading} dataSource={data || []} pagination={false}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Avatar, Button, Dropdown, Grid, Layout, Menu, Spin, Typography } from "antd";
 import {
@@ -17,21 +17,21 @@ import {
 } from "@ant-design/icons";
 import { useAuth } from "./auth";
 import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import Applications from "./pages/Applications";
-import ApplicationForm from "./pages/ApplicationForm";
-import ApplicationCard from "./pages/ApplicationCard";
-import Models from "./pages/Models";
-import ModelComparison from "./pages/ModelComparison";
-import ModelCard from "./pages/ModelCard";
-import Reports from "./pages/Reports";
-import Nsi from "./pages/Nsi";
-import Admin from "./pages/Admin";
-import Profile from "./pages/Profile";
-import Clients from "./pages/Clients";
-import ClientCard from "./pages/ClientCard";
-import Loans from "./pages/Loans";
-import DataTables from "./pages/DataTables";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Applications = lazy(() => import("./pages/Applications"));
+const ApplicationForm = lazy(() => import("./pages/ApplicationForm"));
+const ApplicationCard = lazy(() => import("./pages/ApplicationCard"));
+const Models = lazy(() => import("./pages/Models"));
+const ModelComparison = lazy(() => import("./pages/ModelComparison"));
+const ModelCard = lazy(() => import("./pages/ModelCard"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Nsi = lazy(() => import("./pages/Nsi"));
+const Admin = lazy(() => import("./pages/Admin"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Clients = lazy(() => import("./pages/Clients"));
+const ClientCard = lazy(() => import("./pages/ClientCard"));
+const Loans = lazy(() => import("./pages/Loans"));
+const DataTables = lazy(() => import("./pages/DataTables"));
 
 const { Sider, Header, Content } = Layout;
 
@@ -120,6 +120,7 @@ export default function App() {
           </Dropdown>
         </Header>
         <Content style={{ padding: 24 }}>
+          <Suspense fallback={<Spin tip="Загрузка страницы"><div style={{ minHeight: 160 }} /></Spin>}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/applications" element={<Applications />} />
@@ -140,6 +141,7 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </Content>
       </Layout>
     </Layout>
