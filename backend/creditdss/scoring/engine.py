@@ -6,6 +6,8 @@
 """
 import time
 
+from ..errors import DomainError
+
 from . import features as feat
 from . import scorecard, stopfactors
 
@@ -60,7 +62,16 @@ def _recommend_from_rule(rule: dict | None, amount: float, term: int, product: d
 def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes: list, matrix: list[dict]) -> dict:
     """Результат оценки: PD, балл, класс, ПДН, стоп-факторы, факторы, признаки, рекомендация и условия."""
     t0 = time.perf_counter()
-    f = feat.build(dossier)
+    try:
+        f = feat.build(dossier)
+        # Production feature construction yields JSON-compatible scalar values.
+        # Reject malformed numerical input before stop factors or policy evaluate it.
+        if any(isinstance(v, float) and not scorecard._finite_number(v) for v in f.values()):
+            raise ValueError("nonfinite feature")
+        if scorecard.validate(params):
+            raise ValueError("invalid scorecard")
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        raise DomainError("Оценка недоступна: некорректные входные данные или методика", 422) from None
     hits = stopfactors.check(stop_factor_list, f)
     res = {"features": f, "pdn": f["pdn"], "stop_factors": hits, "pd": None, "score": None,
            "risk_class": None, "factors": []}
@@ -71,8 +82,11 @@ def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes:
                     "policy_snapshot": {"schema": 1, "basis": "stop_factors",
                                         "stop_factor_codes": [hit["code"] for hit in hits]}})
     else:
-        s, parts = scorecard.score(params, f)
-        pd = scorecard.pd_from_score(params, s)
+        try:
+            s, parts = scorecard.score(params, f)
+            pd = scorecard.pd_from_score(params, s)
+        except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+            raise DomainError("Оценка недоступна: некорректные входные данные или методика", 422) from None
         i = _class_index(pd, classes)
         cls = classes[i][0]
         res.update({"pd": round(pd, 5), "score": round(s, 1), "risk_class": cls,

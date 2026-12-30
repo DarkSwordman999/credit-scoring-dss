@@ -80,14 +80,29 @@ def default_params() -> dict:
     return copy.deepcopy(DEFAULT_SCORECARD)
 
 
+def _finite_number(value) -> bool:
+    # bool is an int in Python, but not a numeric model parameter.
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _match(ch: dict, value) -> tuple[float, str]:
     if ch["type"] == "numeric":
-        v = float(value)
+        try:
+            v = float(value)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Некорректный числовой признак скоринга") from None
+        if isinstance(value, bool) or not math.isfinite(v):
+            raise ValueError("Некорректный числовой признак скоринга")
         for b in ch["bins"]:
             lo, hi = b.get("min"), b.get("max")
             if (lo is None or v >= lo) and (hi is None or v < hi):
                 return b["points"], b["text"]
         return 0, "вне диапазона"
+    if type(value) in (float, int) and not _finite_number(value):
+        raise ValueError("Некорректный категориальный признак скоринга")
     for b in ch["bins"]:
         if value in b["values"]:
             return b["points"], b["text"]
@@ -103,6 +118,8 @@ def neutral(ch: dict) -> float:
 
 def score(params: dict, features: dict) -> tuple[float, list[dict]]:
     """Балл и разбивка по характеристикам."""
+    if validate(params):
+        raise ValueError("Некорректная конфигурация скоринга")
     total = float(params["base_points"])
     parts = []
     for ch in params["characteristics"]:
@@ -112,12 +129,25 @@ def score(params: dict, features: dict) -> tuple[float, list[dict]]:
         total += pts
         parts.append({"feature": name, "label": ch["label"], "value": display(name, value), "bin": text,
                       "points": pts, "contribution": round(pts - neutral(ch), 2)})
+    if not math.isfinite(total) or any(not math.isfinite(p["contribution"]) for p in parts):
+        raise ValueError("Некорректный результат вычисления скоринга")
     return total, parts
 
 
 def pd_from_score(params: dict, s: float) -> float:
-    odds = params["base_odds"] * 2 ** ((s - params["base_score"]) / params["pdo"])
-    return 1 / (1 + odds)
+    if (not _finite_number(s) or any(not _finite_number(params.get(k))
+                                    for k in ("base_odds", "base_score", "pdo"))
+            or params["pdo"] <= 0 or params["base_odds"] <= 0):
+        raise ValueError("Некорректные параметры преобразования PD")
+    try:
+        # Keep identical floating-point calculation for valid historical settings.
+        odds = params["base_odds"] * 2 ** ((s - params["base_score"]) / params["pdo"])
+        pd = 1 / (1 + odds)
+    except (OverflowError, ZeroDivisionError):
+        raise ValueError("PD за числовым диапазоном") from None
+    if not math.isfinite(pd) or not 0 < pd < 1:
+        raise ValueError("PD за числовым диапазоном")
+    return pd
 
 
 def fit_base_odds(params: dict, scores: list[float], target_rate: float) -> float | None:
@@ -152,34 +182,78 @@ def explain(parts: list[dict], n: int = 5) -> list[dict]:
 
 
 def validate(params: dict) -> list[str]:
-    """Проверка структуры версии методики перед сохранением."""
+    """Проверка структуры и конечности параметров перед сохранением и расчётом."""
+    if not isinstance(params, dict):
+        return ["нет параметров"]
     errors = []
     for k in ("base_points", "base_score", "base_odds", "pdo"):
-        if not isinstance(params.get(k), (int, float)):
-            errors.append(f"не задан параметр {k}")
-    if isinstance(params.get("pdo"), (int, float)) and params["pdo"] <= 0:
+        if not _finite_number(params.get(k)):
+            errors.append(f"не задан конечный числовой параметр {k}")
+    if _finite_number(params.get("pdo")) and params["pdo"] <= 0:
         errors.append("PDO должен быть больше нуля")
-    if isinstance(params.get("base_odds"), (int, float)) and params["base_odds"] <= 0:
+    if _finite_number(params.get("base_odds")) and params["base_odds"] <= 0:
         errors.append("базовые шансы должны быть больше нуля")
     chars = params.get("characteristics")
     if not isinstance(chars, list) or not chars:
         return errors + ["нет характеристик"]
+    seen = set()
     for ch in chars:
-        name = ch.get("feature")
-        if name not in LABELS:
-            errors.append(f"неизвестный признак {name}")
+        if not isinstance(ch, dict):
+            errors.append("неверная характеристика")
             continue
-        bins = ch.get("bins") or []
-        if not bins:
-            errors.append(f"{ch.get('label', name)}: нет интервалов")
-        for b in bins:
-            if not isinstance(b.get("points"), (int, float)) or math.isnan(b["points"]):
-                errors.append(f"{ch.get('label', name)}: у интервала «{b.get('text', '')}» не заданы баллы")
-        if ch.get("type") == "numeric":
-            for a, b in zip(bins, bins[1:]):
-                if a.get("max") != b.get("min"):
-                    errors.append(f"{ch.get('label', name)}: интервалы должны идти подряд без пропусков")
-                    break
-            if bins and (bins[0].get("min") is not None or bins[-1].get("max") is not None):
-                errors.append(f"{ch.get('label', name)}: крайние интервалы должны быть открытыми")
+        name = ch.get("feature")
+        if not isinstance(name, str) or name not in LABELS:
+            errors.append("неизвестный признак")
+            continue
+        if name in seen:
+            errors.append(f"{name}: повторный признак")
+        seen.add(name)
+        kind = ch.get("type")
+        if kind not in ("numeric", "category"):
+            errors.append(f"{name}: неизвестный тип")
+            continue
+        if not isinstance(ch.get("label"), str):
+            errors.append(f"{name}: отсутствует подпись")
+        bins = ch.get("bins")
+        if not isinstance(bins, list) or not bins:
+            errors.append(f"{name}: нет интервалов")
+            continue
+        if any(not isinstance(b, dict) for b in bins):
+            errors.append(f"{name}: неверный интервал")
+            continue
+        categories = []
+        for i, b in enumerate(bins):
+            if not _finite_number(b.get("points")):
+                errors.append(f"{name}: не заданы баллы")
+            if not isinstance(b.get("text"), str):
+                errors.append(f"{name}: отсутствует описание интервала")
+            if kind == "numeric":
+                lo, hi = b.get("min"), b.get("max")
+                if ((lo is not None and not _finite_number(lo)) or
+                    (hi is not None and not _finite_number(hi))):
+                    errors.append(f"{name}: границы должны быть конечными числами")
+                    continue
+                if lo is None and i != 0 or hi is None and i != len(bins) - 1:
+                    errors.append(f"{name}: открытая внутренняя граница")
+                if lo is not None and hi is not None and lo >= hi:
+                    errors.append(f"{name}: пустой/обратный интервал")
+            else:
+                vals = b.get("values")
+                if not isinstance(vals, list) or not vals:
+                    errors.append(f"{name}: нет значений категории")
+                    continue
+                for v in vals:
+                    if not (isinstance(v, (str, bool)) or _finite_number(v) or v is None):
+                        errors.append(f"{name}: недопустимое значение категории")
+                        continue
+                    if v in categories:
+                        errors.append(f"{name}: повторное значение категории")
+                    categories.append(v)
+        if kind == "numeric":
+            if bins[0].get("min") is not None or bins[-1].get("max") is not None:
+                errors.append(f"{name}: крайние интервалы должны быть открытыми")
+            if any(a.get("max") != b.get("min") for a, b in zip(bins, bins[1:])):
+                errors.append(f"{name}: интервалы должны идти подряд без пропусков")
+        elif not _finite_number(ch.get("default_points", 0)):
+            errors.append(f"{name}: не заданы баллы по умолчанию")
     return errors

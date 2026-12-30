@@ -344,6 +344,8 @@ def rollback(db: Session, user: User, m: ScoringModel) -> ScoringModel:
 
 
 def _make_current(db: Session, user: User, m: ScoringModel, what: str) -> ScoringModel:
+    if scorecard.validate(m.params):
+        raise DomainError("Оценка недоступна: некорректная конфигурация методики")
     prev = published(db)
     if prev is not None:
         prev.status = "archived"

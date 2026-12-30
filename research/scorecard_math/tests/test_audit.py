@@ -42,10 +42,9 @@ def test_audit_does_not_claim_empirical_quality():
 
 def test_existing_validator_findings_recorded():
     result = audit()["scorecard"]
-    # Document current behavior without silently changing the policy.
-    assert "nonfinite_base_odds" in result["accepted_invalid_configurations"]
-    assert "duplicate_characteristic" in result["accepted_invalid_configurations"]
-    assert result["direct_function_invalid_input_behavior"]["score_nan"] == "nonfinite"
+    # Hardened validation must now reject all audited malformed configurations.
+    assert not result["accepted_invalid_configurations"]
+    assert all(v == "exception" for v in result["direct_function_invalid_input_behavior"].values())
 
 
 def load_tests(loader, tests, pattern):

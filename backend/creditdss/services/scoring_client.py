@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..config import get_settings
+from ..errors import DomainError
 from ..scoring import engine, scorecard
 from . import dossier
 
@@ -43,6 +44,10 @@ def score(db: Session, app_id: int) -> dict:
         r = httpx.post(url.rstrip("/") + "/score", json={"application_id": app_id},
                        headers={"X-Service-Key": get_settings().scoring_key},
                        timeout=get_settings().scoring_timeout, trust_env=False)
+        # Invalid data/configuration is not a service outage. Do not silently
+        # substitute different business parameters for a rejected calculation.
+        if r.status_code == 422:
+            raise DomainError("Оценка недоступна: некорректные входные данные или методика", 422)
         r.raise_for_status()
         result = r.json()
         required = {"pd", "score", "risk_class", "pdn", "stop_factors", "factors", "features",
