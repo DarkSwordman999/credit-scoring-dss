@@ -59,6 +59,18 @@
 
 The scorecard **underestimated defaults** in a [separate synthetic portfolio check](docs/ROLE_TEST_RUN.md). The observed count was 2.12 times the expected count. Each loan had at least a year of follow-up. Independent validation on a real lending portfolio remains open.
 
+## Evidence and limits
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Workflow, policy matrix and fallback | Implemented; new evaluations retain the applied rule | [Policy](docs/SCORING_POLICY.md), [tests](backend/tests/test_policy_evidence.py), [state diagram](diagrams/uml_state_0.png) |
+| Version gate and monitoring | Gini/Brier non-degradation gate, calibration, KS and PSI; bank validation unconfirmed | [Methodology](docs/METHODOLOGY.md), [monitoring](docs/PD_MONITORING.md) |
+| Independent baselines | Protocol ready; authorised real bank data required | [Reproduction](research/docs/LOCAL_SCORECARD_BASELINES.md), [validation plan](docs/VALIDATION_PLAN.md) |
+| Audit and privacy | New event hash-chain, masked exports, withdrawal request registration | [Audit](docs/LOGGING.md), [privacy](docs/DATA_PRIVACY.md) |
+| External adapters | Demo and contract verification, not a confirmed live banking integration | [Integration](docs/INTEGRATION.md) |
+| Public showcase | Anonymous read-only mode; hosting configuration is a separate step | [Public mode](docs/PUBLIC_DEMO.md) |
+| Synthetic history | Workflow testing only, not bank model training | [Demo generation](docs/DEMO_DATA.md) |
+
 ## Scoring and review
 
 - **Intake.** Collect borrower details, consent and documents. Request credit bureau and core banking records in parallel, retry unavailable services and check policy rules.
