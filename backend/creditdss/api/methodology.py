@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db, get_db_long
 from ..models import MODEL_STATUSES, MonitoringReport, ScoringModel, User
-from ..scoring import features as feat
+from ..scoring import features as feat, pilot
 from ..security import require
 from ..services import methodology as svc
 
@@ -24,9 +24,14 @@ def _users(db: Session) -> dict[int, str]:
 
 
 def model_out(m: ScoringModel, names: dict[int, str], full: bool = False) -> dict:
-    metrics = {k: v for k, v in (m.metrics or {}).items() if k != "reference_pd"}
+    metrics = {k: v for k, v in (m.metrics or {}).items() if k not in ("reference_pd", "pilot_readiness")}
+    # Historical JSON is not a trusted attestation. Do not retain contradictory
+    # flags; leave empty new-candidate metrics empty for existing workflow.
+    if "bank_validation" in metrics:
+        metrics["bank_validation"] = False
     d = {"id": m.id, "version": m.version, "name": m.name, "algorithm": m.algorithm, "status": m.status,
          "status_name": MODEL_STATUSES.get(m.status, m.status), "metrics": metrics, "comment": m.comment,
+         "pilot_readiness": pilot.research_pilot_status(metrics),
          "created_at": m.created_at, "created_by": names.get(m.created_by, "система"),
          "approved_by": names.get(m.approved_by) if m.approved_by else None, "approved_at": m.approved_at,
          "published_at": m.published_at, "characteristics": len(m.params.get("characteristics", []))}

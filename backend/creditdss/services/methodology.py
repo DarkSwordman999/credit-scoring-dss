@@ -16,7 +16,7 @@ from .. import appsettings, audit
 from ..errors import Conflict, DomainError, NotFound
 from ..models import Application, AuditLog, Decision, Loan, MonitoringReport, ScoringModel, ScoringResult, User
 from ..scoring import metrics, scorecard
-from . import outcomes
+from . import outcomes, quality_monitoring
 
 MIN_SAMPLE = 200
 MIN_BAD = 10
@@ -201,7 +201,8 @@ def override_monitor(db: Session, start: datetime, end: datetime, lo: date, hi: 
     return {**_decision_summary(final),
             "issued_outcomes": {k: {"n": n, "bad": bad, "default_rate": round(bad/n, 4) if n else None}
                                 for k, (n, bad) in buckets.items()},
-            "issued_period": [lo.isoformat(), hi.isoformat()], "as_of": as_of.isoformat()}
+            "issued_period": [lo.isoformat(), hi.isoformat()], "as_of": as_of.isoformat(),
+            "breakdown": quality_monitoring.override_breakdown(db, final, list(issued.values()))}
 
 
 def scored_features(db: Session, date_from: date | None, date_to: date | None) -> list[dict]:
@@ -391,6 +392,7 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     pd_monitor["provenance"] = data_provenance(db)
     pd_monitor["bank_validation"] = False
     overrides = override_monitor(db, start, end, lo, hi)
+    pd_monitor["segments"] = quality_monitoring.channel_quality(records, m.id)
     gini = None
     ks = None
     dr = None
@@ -413,6 +415,8 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
                       f"{float(st['gini_drop_alert']) * 100:.0f} %): рассмотрите пересмотр методики")
     if pd_monitor["adequate_sample"] and any(c["deviates"] for c in pd_monitor["calibration"]):
         alerts.append("Калибровка PD: наблюдаемая доля 90+ отличается от прогнозной в отдельных классах; нужна проверка")
+    if any(row["below_gini_floor"] for row in pd_monitor["segments"]["rows"]):
+        alerts.append("Gini отдельного канала ниже исследовательского ориентира 0,50; это не подтверждает снижение во времени")
     db.query(MonitoringReport).filter_by(period=period, model_id=m.id).delete()
     rep = MonitoringReport(period=period, model_id=m.id, n_scored=len(current), psi=psi, n_matured=len(sample),
                            gini=gini, gini_ref=gini_ref, default_rate=dr, alerts=alerts,

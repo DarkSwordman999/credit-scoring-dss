@@ -54,6 +54,7 @@ export default function ModelCard() {
   const met = m.metrics || {};
   const pub = met.published;
   const gate = met.publication_gate;
+  const pilot = m.pilot_readiness;
 
   const setPoints = (ci: number, bi: number | "default", v: number | null) => {
     const p = structuredClone(params);
@@ -178,6 +179,22 @@ export default function ModelCard() {
               </Space>
             )}
             {dirty && <Alert type="warning" showIcon message="Сначала сохраните изменённые баллы" style={{ marginBottom: 12 }} />}
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+              message="Банковский пилот: не допущено"
+              description={<>
+                <div>{pilot?.reason || "Независимый банковский holdout не подтверждён."}</div>
+                {pilot?.checks && <div style={{ marginTop: 6 }}>
+                  {pilot.checks.map((c: any) => <div key={c.criterion}>
+                    <Tag color={c.status === "pass" ? "green" : c.status === "fail" ? "red" : "default"}>
+                      {c.status === "pass" ? "проверено" : c.status === "fail" ? "не выполнено" : "нет доказательств"}
+                    </Tag>{c.requirement}
+                  </div>)}
+                </div>}
+                {pilot?.diagnostics && <div style={{ marginTop: 6 }}>
+                  Только диагностическая выборка: наклон {num(pilot.diagnostics.slope, 3)}, PD/факт {num(pilot.diagnostics.predicted_observed_ratio, 3)}.
+                  Демо-проверки позволяют оценить workflow, но не закрывают банковские критерии.
+                </div>}
+              </>} />
             {met.gini === undefined ? (
               <Alert type="info" showIcon message="Версия ещё не проверялась" />
             ) : (

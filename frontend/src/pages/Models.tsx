@@ -21,6 +21,8 @@ interface Model {
   characteristics: number;
 }
 
+interface Breakdown<T> { status: string; rows: T[] }
+interface ChannelQuality { segment: string; n: number; bad: number; gini: number; ks: number; brier: number; pd_mean: number; default_rate: number; calibration_shift: number; below_gini_floor: boolean }
 interface Mon {
   period: string;
   version: number;
@@ -36,6 +38,7 @@ interface Mon {
   pd_monitor?: {
     n: number; n_matured_total: number; pd_mean: number | null; default_rate: number | null;
     brier: number | null; ks?: number | null; predicted_observed_ratio?: number | null; calibration_fit?: { slope: number | null }; adequate_sample: boolean; provenance: string;
+    segments?: Breakdown<ChannelQuality> & { min_n: number; min_outcomes: number; gini_floor: number };
     calibration: { risk_class: string; n: number; pd_mean: number | null; default_rate: number | null; deviates: boolean }[];
   } | null;
   overrides?: {
@@ -43,6 +46,12 @@ interface Mon {
     n_commented_override: number; transitions: Record<string, number>;
     issued_outcomes: Record<string, { n: number; bad: number; default_rate: number | null }>;
     issued_period: string[]; as_of: string;
+    breakdown?: {
+      by_risk_class: Breakdown<{risk_class: string; n: number; n_override: number; rate: number}>;
+      by_disagreement: Breakdown<{category: string; n: number}>;
+      issued_by_risk_and_category: Breakdown<{risk_class: string; category_changed: boolean; n: number; bad: number; default_rate: number}>;
+      min_decisions: number; min_category: number; min_issued: number; min_outcomes: number;
+    };
   } | null;
 }
 
@@ -149,6 +158,17 @@ export default function Models() {
                               {title:"90+ факт", dataIndex:"default_rate", render:v=>pct(v)},
                               {title:"Диагностика", dataIndex:"deviates", render:v=>v?<Tag color="orange">расхождение</Tag>:"—"},
                             ]}/>
+                          <Typography.Title level={5}>Качество по сохранённому каналу заявки</Typography.Title>
+                          {p.segments?.status === "evaluated" ? <Table size="small" rowKey="segment" pagination={false} dataSource={p.segments.rows}
+                            columns={[
+                              {title:"Канал", dataIndex:"segment", render:(v: string)=>({office:"Офис", online:"Онлайн", unknown:"Неизвестен"} as Record<string,string>)[v] || "Неизвестен"},
+                              {title:"Кредиты", dataIndex:"n"}, {title:"90+", dataIndex:"bad"},
+                              {title:"Gini", dataIndex:"gini", render:v=>num(v,3)},
+                              {title:"KS", dataIndex:"ks", render:v=>num(v,3)}, {title:"Brier", dataIndex:"brier", render:v=>num(v,4)},
+                              {title:"PD/факт", render:(_,v: ChannelQuality)=>`${pct(v.pd_mean)} / ${pct(v.default_rate)}`},
+                              {title:"Ориентир", dataIndex:"below_gini_floor", render:v=>v?<Tag color="orange">Gini &lt; 0,50</Tag>:"—"},
+                            ]}/> : <Typography.Paragraph type="secondary">{p.segments ? "Разбивка скрыта: мало наблюдений или исходов в одной из групп. Скрыты и дополняющие группы." : "Старый отчёт: нет разбивки."}</Typography.Paragraph>}
+                          <Typography.Paragraph type="secondary">Сохранённые PD до выдачи; ориентир совпадает с учебным AUC 0,75. Это не сравнение во времени и не оценка справедливости.</Typography.Paragraph>
                         </> : <Typography.Paragraph type="secondary">Старый отчёт. Пересчитайте для новых метрик.</Typography.Paragraph>}
                         <Typography.Title level={5} style={{ marginTop: 16 }}>Решения специалистов и исходы</Typography.Title>
                         {o ? <>
@@ -162,6 +182,27 @@ export default function Models() {
                               {title:"Созревших", dataIndex:"n"}, {title:"90+", dataIndex:"bad"},
                               {title:"Доля", dataIndex:"default_rate", render:v=>pct(v)},
                             ]} />
+                          {!!o.breakdown && <>
+                            <Typography.Title level={5}>Агрегированные расхождения</Typography.Title>
+                            <Typography.Paragraph type="secondary">Класс берётся из однозначной оценки строго до решения с совпадающей рекомендацией; неизвестные не реконструируются. Свободные комментарии не раскрываются.</Typography.Paragraph>
+                            {o.breakdown.by_risk_class.status === "evaluated" ? <Table size="small" rowKey="risk_class" pagination={false} dataSource={o.breakdown.by_risk_class.rows}
+                              columns={[
+                                {title:"Класс", dataIndex:"risk_class", render:v=>v==="unknown"?"Неизвестен":v},
+                                {title:"Сопоставимых", dataIndex:"n"}, {title:"Иная категория",dataIndex:"n_override"},
+                                {title:"Доля",dataIndex:"rate",render:v=>pct(v)}
+                              ]}/> : <Typography.Paragraph type="secondary">Разбивка классов скрыта: недостаточно случаев в группах.</Typography.Paragraph>}
+                            {o.breakdown.by_disagreement.status === "evaluated" ? <Table size="small" rowKey="category" pagination={false} dataSource={o.breakdown.by_disagreement.rows}
+                              columns={[
+                                {title:"Наблюдаемое расхождение", dataIndex:"category", render:(v:string)=>({category_changed:"Иная категория решения", amount_above:"Сумма выше", rate_below:"Ставка ниже", amount_and_rate:"Сумма выше и ставка ниже", same_category:"Та же категория отказа", same_category_no_looser_terms:"Та же категория, без смягчения суммы/ставки", unmatched:"Не сопоставлено"} as Record<string,string>)[v] || "Не сопоставлено"},
+                                {title:"Количество", dataIndex:"n"}
+                              ]}/> : <Typography.Paragraph type="secondary">Разбивка типов расхождения скрыта: малые группы.</Typography.Paragraph>}
+                            <Typography.Title level={5}>Известные исходы по классу и расхождению категории</Typography.Title>
+                            {o.breakdown.issued_by_risk_and_category.status === "evaluated" ? <Table size="small" rowKey={v=>`${v.risk_class}-${v.category_changed}`} pagination={false} dataSource={o.breakdown.issued_by_risk_and_category.rows}
+                              columns={[
+                                {title:"Класс", dataIndex:"risk_class"}, {title:"Иная категория",dataIndex:"category_changed",render:v=>v?"да":"нет"},
+                                {title:"Созревших",dataIndex:"n"}, {title:"90+",dataIndex:"bad"}, {title:"Доля", dataIndex:"default_rate",render:v=>pct(v)}
+                              ]}/> : <Typography.Paragraph type="secondary">Исходы скрыты: недостаточно сопоставленных выдач. Решения в день выдачи не включены, поскольку время выдачи неизвестно.</Typography.Paragraph>}
+                          </>}
                         </> : <Typography.Paragraph type="secondary">Нет данных в старом отчёте.</Typography.Paragraph>}
                       </div>;
                     }}}
