@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "research_use_authorized": false,
+  "rights_reference": "",
+  "rights_verified_by": "",
+  "trusted_local_artifacts_verified": false,
+  "complete_frozen_holdout_verified": false,
+  "parquet_sha256": "",
+  "active_model_sha256": "",
+  "fallback_model_sha256": "",
+  "cohort": {
+    "start": 2550000,
+    "end": 3000000,
+    "step": null,
+    "remainder": null,
+    "expected_n": null
+  }
+}

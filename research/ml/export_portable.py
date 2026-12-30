@@ -1,17 +1,16 @@
 """Offline export of trusted BKI model + one compatible comparator; parity on real held-out rows."""
-import argparse,copy,json,tempfile
+import argparse,copy,json,tempfile,hashlib
 from pathlib import Path
-import joblib
 import numpy as np
 import pandas as pd
-import onnxmltools
-from onnxmltools.convert.common.data_types import FloatTensorType
-from skl2onnx import convert_sklearn
-from .portable import Graph,CreditGraph,CreditBlendGraph,register_portable,promote
 from .quality import scores
 from .lifecycle import sha256,load_json,atomic_json
+from .parity_contract import validate_export_plan, expected_parity_ids, valid_parity
 
 def convert_wrapper(wrapper,cols):
+    import onnxmltools
+    from onnxmltools.convert.common.data_types import FloatTensorType
+    from skl2onnx import convert_sklearn
     est=wrapper.estimator
     from lightgbm import LGBMClassifier
     from xgboost import XGBClassifier
@@ -28,8 +27,14 @@ def convert_wrapper(wrapper,cols):
     calibration=None if wrapper.calibrator is None else {"coef":float(wrapper.calibrator.coef_[0,0]),"intercept":float(wrapper.calibrator.intercept_[0])}
     return blob,output,calibration
 
-def export_one(path,test,root,v,out):
+def export_one(path,test,root,v,out,evidence):
+    import joblib
+    from .portable import Graph,CreditGraph,CreditBlendGraph,register_portable
+    if sha256(path)!=evidence["model_sha256"]:
+        raise ValueError("Trusted model changed before conversion")
     artifact=joblib.load(path);cols=artifact["columns"];wrapper=artifact["model"]
+    if sha256(path)!=evidence["model_sha256"]:
+        raise ValueError("Trusted model changed during conversion")
     if artifact["domain"]!="bki":raise ValueError("Only numeric ODS BKI export")
     graphs={};blobs={};spec={}
     if hasattr(wrapper,"models") and hasattr(wrapper,"weights"):
@@ -51,12 +56,15 @@ def export_one(path,test,root,v,out):
         z=test.iloc[i:i+1024][cols]
         original.extend(wrapper.predict_proba(z)[:,1]);pred.extend(portable.predict_proba(z)[:,1])
     y=test.flag.to_numpy();original=np.array(original);pred=np.array(pred)
-    parity={"n":len(test),"max_abs_probability":float(abs(original-pred).max()),"mean_abs_probability":float(abs(original-pred).mean()),
+    parity={"n":len(test),"holdout_sha256":evidence["holdout_sha256"],
+            "complete_frozen_holdout_verified":True,"max_abs_probability":float(abs(original-pred).max()),"mean_abs_probability":float(abs(original-pred).mean()),
             "original_metrics":scores(y,original),"onnx_metrics":scores(y,pred)}
-    if parity["max_abs_probability"]>2e-5 or abs(parity["original_metrics"]["auc"]-parity["onnx_metrics"]["auc"])>1e-4:
-        raise ValueError(f"Parity gate failed: {parity}")
+    if not valid_parity(parity):
+        raise ValueError("Frozen-holdout parity gate failed")
     m=load_json(path.with_name("metadata.json"))
-    m={**m,"source_model_sha256":sha256(path),"metrics":parity["onnx_metrics"],"parity":parity,"files":{name:{} for name in blobs},
+    m={**m,"source_model_sha256":sha256(path),"metrics":parity["onnx_metrics"],"parity":parity,
+       "research_use_authorized":True,"rights_reference":evidence["authorization_sha256"],
+       "rights_verified_by":"operator_attested_authorization_record","files":{name:{} for name in blobs},
        "spec":{**spec,"graphs":graphs,"reference":artifact["reference"],"probability_ref":artifact["probability_ref"]}}
     with tempfile.TemporaryDirectory() as tmp:
         for name,blob in blobs.items():Path(tmp,name).write_bytes(blob)
@@ -67,11 +75,32 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("active","fallback","test","root","output"):p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--version",required=True);p.add_argument("--previous-version",required=True)
+    p.add_argument("--authorization",type=Path,required=True)
+    p.add_argument("--expected-authorization-sha256",required=True)
     a=p.parse_args()
-    # Read only actual held-out IDs, exclude all training and calibration.
-    t=pd.read_parquet(a.test,filters=[("id",">=",2550000)])
-    if len(t)==0 or t.index.min()<2550000 or not t.flag.isin([0,1]).all():raise ValueError("Expected labelled final test")
-    export_one(a.fallback,t,a.root,a.previous_version,a.output)
-    export_one(a.active,t,a.root,a.version,a.output)
+    # Validate a predeclared authorization and exact artifact/holdout digests
+    # before reading the financial data or deserializing trusted local models.
+    auth_bytes=a.authorization.read_bytes()
+    auth_hash=hashlib.sha256(auth_bytes).hexdigest()
+    if auth_hash!=a.expected_authorization_sha256:
+        raise ValueError("Authorization record hash mismatch")
+    plan=json.loads(auth_bytes)
+    cohort=validate_export_plan(plan)
+    if any(sha256(path)!=plan[key] for path,key in
+           ((a.test,"parquet_sha256"),(a.active,"active_model_sha256"),
+            (a.fallback,"fallback_model_sha256"))):
+        raise ValueError("Frozen parity source or model digest mismatch")
+    t=pd.read_parquet(a.test,filters=[("id",">=",cohort["start"]),("id","<",cohort["end"])])
+    if t.index.name!="id":
+        raise ValueError("Parity expects the application ID index")
+    expected_parity_ids(cohort,t.index.to_numpy(),t.flag.to_numpy())
+    if sha256(a.test)!=plan["parquet_sha256"]:
+        raise ValueError("Frozen parity source changed during read")
+    holdout=hashlib.sha256(json.dumps({"parquet_sha256":plan["parquet_sha256"],"cohort":cohort},
+                                     sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    evidence={"authorization_sha256":auth_hash,"holdout_sha256":holdout}
+    export_one(a.fallback,t,a.root,a.previous_version,a.output,{**evidence,"model_sha256":plan["fallback_model_sha256"]})
+    export_one(a.active,t,a.root,a.version,a.output,{**evidence,"model_sha256":plan["active_model_sha256"]})
+    from .portable import promote
     promote(a.root,a.previous_version,research=True);promote(a.root,a.version,research=True)
 if __name__=="__main__":main()

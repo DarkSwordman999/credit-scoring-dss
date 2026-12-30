@@ -33,8 +33,14 @@ def validated(rows,artifact):
             if kind=="bondora" and c=="country":
                 if not isinstance(v,str) or not v or len(v)>20:raise ValueError("Invalid source country code")
             elif v is None and kind=="bondora":pass
-            elif isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0:
-                raise ValueError("Numeric fields must be finite nonnegative numbers")
+            else:
+                try:
+                    valid=(not isinstance(v,bool) and isinstance(v,(int,float)) and math.isfinite(v) and v>=0
+                           and (kind!="bki" or v<=float(np.finfo(np.float32).max)))
+                except OverflowError:
+                    valid=False
+                if not valid:
+                    raise ValueError("Numeric fields must be finite nonnegative numbers within the model range")
             f[c]=v
         if kind=="bondora":
             for k in ("issued_amount","initial_loan_duration"):

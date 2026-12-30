@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import onnxruntime as ort
 from .lifecycle import valid_version,write_lock,atomic_json,state,load_json,sha256
+from .parity_contract import digest_string, number
 
 ort.disable_telemetry_events()
 NAME=re.compile(r"[A-Za-z0-9_.-]+[.]onnx\Z")
@@ -23,10 +24,16 @@ def inspect_portable(root,v,verify=True):
     m=load_json(mp)
     if m.get("version")!=v or m.get("format")!="onnx-research-v1" or m.get("production_eligible") is not False:
         raise ValueError("Unknown format or production eligibility")
-    if not 1<=len(m["files"])<=32 or not 1<=len(m["schema"])<=2000:raise ValueError("Invalid schema/graph count")
-    for name,file in m["files"].items():
+    files,cols=m.get("files"),m.get("schema")
+    if (not isinstance(files,dict) or not 1<=len(files)<=32 or not isinstance(cols,list)
+            or not 1<=len(cols)<=2000 or any(not isinstance(c,str) or not c for c in cols)
+            or len(set(cols))!=len(cols)):
+        raise ValueError("Invalid schema/graph count")
+    for name,file in files.items():
         q=_graph_path(p,name)
-        if file["bytes"]>128*1024*1024:raise ValueError("Graph too large")
+        if (not isinstance(file,dict) or type(file.get("bytes")) is not int
+                or not 1<=file["bytes"]<=128*1024*1024 or not digest_string(file.get("sha256"))):
+            raise ValueError("Invalid graph metadata")
         if verify and (q.stat().st_size!=file["bytes"] or sha256(q)!=file["sha256"]):raise ValueError("Graph digest mismatch")
     return m
 def register_portable(root,v,export_dir,metadata):
@@ -94,25 +101,41 @@ class Graph:
         if output not in {o.name for o in self.s.get_outputs()}:raise ValueError("Unknown graph output")
         self.input=inputs[0].name;self.output=output;self.cols=cols
     def output_value(self,x):
-        if not set(self.cols)<=set(x.columns):raise ValueError("Missing portable feature")
-        a=x[self.cols].to_numpy(dtype=np.float32)
+        if not x.columns.is_unique or not set(self.cols)<=set(x.columns):
+            raise ValueError("Missing or duplicate portable feature")
+        try:
+            with np.errstate(over="ignore",invalid="ignore"):
+                a=x[self.cols].to_numpy(dtype=np.float32)
+        except (OverflowError,TypeError,ValueError):
+            raise ValueError("Invalid portable numeric input") from None
+        if not len(a) or a.shape!=(len(x),len(self.cols)) or not np.isfinite(a).all():
+            raise ValueError("Nonfinite or unrepresentable portable feature")
         r=np.asarray(self.s.run([self.output],{self.input:a})[0])
-        if len(r)!=len(x) or not np.isfinite(r).all():raise ValueError("Invalid graph prediction")
+        if r.ndim<1 or len(r)!=len(x) or not np.isfinite(r).all():raise ValueError("Invalid graph prediction")
         return r
     def predict(self,x):return self.output_value(x).reshape(-1)
 class CreditGraph:
     def __init__(self,graph,calibration):
+        if calibration is not None and (not isinstance(calibration,dict) or
+                set(calibration)!={"coef","intercept"} or any(not number(v) for v in calibration.values())):
+            raise ValueError("Invalid calibration")
         self.graph=graph;self.calibration=calibration
     def raw(self,x):
         p=self.graph.output_value(x)
-        if p.ndim!=2 or p.shape[1]!=2:raise ValueError("Unexpected probability output")
+        if (p.ndim!=2 or p.shape!=(len(x),2) or not np.isfinite(p).all()
+                or (p < -1e-6).any() or (p > 1+1e-6).any()
+                or not np.allclose(p.sum(axis=1),1.,rtol=0.,atol=1e-5)):
+            raise ValueError("Unexpected probability output")
+        # Normal rounding deviations within the FP tolerance only.
         return np.clip(p[:,1].astype(float),0.,1.)
     def predict_proba(self,x):
         p=self.raw(x)
         if self.calibration:
             q=np.clip(p,1e-6,1-1e-6)
-            z=np.clip(self.calibration["intercept"]+self.calibration["coef"]*np.log(q/(1-q)),-700,700)
-            p=1/(1+np.exp(-z))
+            with np.errstate(over="ignore",invalid="ignore"):
+                z=self.calibration["intercept"]+self.calibration["coef"]*np.log(q/(1-q))
+            if not np.isfinite(z).all():raise ValueError("Invalid calibrated logit")
+            p=1/(1+np.exp(-np.clip(z,-700,700)))
         return np.column_stack((1-p,p))
 
 class CreditBlendGraph:
