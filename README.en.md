@@ -70,6 +70,7 @@ The scorecard **underestimated defaults** in a [separate synthetic portfolio che
 | External adapters | Demo and contract verification, not a confirmed live banking integration | [Integration](docs/INTEGRATION.md) |
 | Public showcase | Anonymous read-only mode; hosting configuration is a separate step | [Public mode](docs/PUBLIC_DEMO.md) |
 | Mathematical invariants and load | Deterministic formula/policy audit; 100-user isolated load test | [Mathematical audit](research/docs/SCORECARD_MATH_AUDIT.md), [Locust benchmark and audit chain](docs/benchmarks/CREDITDSS_LOAD_20261230.md) |
+| Independent audit remediation | Consistent primary scoring, PSI, valid credit terms, document recovery and resilient forms | [Evidence and remaining limitations (RU)](docs/AUDIT_REMEDIATION_20261230.md) |
 | Synthetic history | Workflow testing only, not bank model training | [Demo generation](docs/DEMO_DATA.md) |
 
 ## Scoring and review

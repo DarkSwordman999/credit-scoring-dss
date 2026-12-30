@@ -24,7 +24,7 @@ jobs:
       - run: python -m pip check
       - run: python -c "import importlib.util as u; assert all(u.find_spec(n) is None for n in ('lightgbm','catboost','PIL'))"
       - run: python -m pip install pytest==9.0.3
-      - run: python -m pytest -q ml/tests/test_bki_independent_clean.py ml/tests/test_bki_scale.py ml/tests/test_local_baseline.py ml/tests/test_cluster_bootstrap.py
+      - run: python -m pytest -q ml/tests/test_bki_independent_clean.py ml/tests/test_bki_scale.py ml/tests/test_local_baseline.py ml/tests/test_cluster_bootstrap.py ml/tests/test_bondora_independent.py
         env:
           OMP_NUM_THREADS: "2"
           OPENBLAS_NUM_THREADS: "2"
