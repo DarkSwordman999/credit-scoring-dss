@@ -10,13 +10,13 @@ CLASSES = [["A", 0.1], ["B", None]]
 
 def _records(n, issued, observed, defaults):
     return [(NS(issued_at=issued, outcome_observed_through=observed,
-                max_dpd_12m=90 if i < defaults else 0), NS(features={"fixture": 1}))
+                max_dpd_12m=90 if i < defaults else 0), NS(features={"age": 40}))
             for i in range(n)]
 
 
 def test_temporal_calibration_has_no_late_outcomes_and_evaluates_holdout():
     params = {"base_points": 500, "base_score": 500, "base_odds": 19,
-              "pdo": 20, "characteristics": []}
+              "pdo": 20, "characteristics": [{"feature":"age","label":"Возраст","type":"numeric","bins":[{"min":None,"max":None,"points":0,"text":"Техническая фикстура"}]}]}
     history = _records(200, date(2019, 1, 1), date(2020, 1, 1), 40)
     history += _records(200, date(2020, 1, 1), date(2023, 1, 1), 180)
     history += _records(200, date(2022, 1, 1), date(2023, 1, 1), 40)
