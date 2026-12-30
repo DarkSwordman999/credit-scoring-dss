@@ -1,0 +1,192 @@
+{
+  "workload": "deterministic_engineering_fixture_not_ml_not_real_applicants",
+  "commit": "d7c30b081b11d9eb70803029ac5755c0a367547e",
+  "working_tree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "seed": 20261230,
+  "path": "/api/applications?page=1&size=50",
+  "users": 20,
+  "closed_loop_no_think_time": true,
+  "rate_limit": "disabled_in_fixture_only",
+  "timeout_seconds": 10,
+  "host": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "logical_cpus": 9,
+    "python": "3.12.16",
+    "mem_total_kib": 10206448
+  },
+  "fixture": {
+    "database_version": "17.12 (Debian 17.12-0+deb13u1)",
+    "database_bytes": 451453455,
+    "counts": {
+      "applications": 100000,
+      "clients": 100000,
+      "employments": 100000,
+      "scoring_results": 85713,
+      "decisions": 42857,
+      "loans": 14286,
+      "application_active_clients": 57142
+    },
+    "relation_bytes": {
+      "applications": 26632192,
+      "scoring_results": 374071296,
+      "decisions": 6766592,
+      "clients": 16400384
+    },
+    "evaluation_snapshot_utf8_bytes": 9609,
+    "feature_vector_utf8_bytes": 856,
+    "seed_seconds": 17.704575769000257
+  },
+  "expected_page_sha256": "db01678b95d4a973b22d146348666b25920913a37c9a7bc6c6dda22501db0561",
+  "warmup": {
+    "users": 20,
+    "requests_per_user": 1,
+    "attempts": 20,
+    "exact_success": 20,
+    "elapsed_s": 0.7162054990003526,
+    "rps": 27.924946161283458,
+    "successful_rps": 27.924946161283458,
+    "http_statuses": {
+      "200": 20
+    },
+    "errors": {},
+    "first_error_type": null,
+    "first_mismatch": null,
+    "all_attempt_latency_ms": {
+      "p50": 634.0538659997037,
+      "p95": 698.1622339999376,
+      "p99": 699.2816179999863,
+      "max": 699.2816179999863
+    },
+    "exact_success_latency_ms": {
+      "p50": 634.0538659997037,
+      "p95": 698.1622339999376,
+      "p99": 699.2816179999863
+    },
+    "response_hashes": {
+      "db01678b95d4a973b22d146348666b25920913a37c9a7bc6c6dda22501db0561": 20
+    },
+    "sql_per_http_200_total_select": {
+      "6,6": 20
+    },
+    "server_rss_mib": {
+      "before": 118.90234375,
+      "peak_sampled": 149.00390625,
+      "after": 149.16015625
+    }
+  },
+  "runs": [
+    {
+      "users": 20,
+      "requests_per_user": 20,
+      "attempts": 400,
+      "exact_success": 400,
+      "elapsed_s": 11.917154092000601,
+      "rps": 33.56506066062369,
+      "successful_rps": 33.56506066062369,
+      "http_statuses": {
+        "200": 400
+      },
+      "errors": {},
+      "first_error_type": null,
+      "first_mismatch": null,
+      "all_attempt_latency_ms": {
+        "p50": 561.9153679999727,
+        "p95": 851.5903990000879,
+        "p99": 934.024860000136,
+        "max": 1029.7193010001138
+      },
+      "exact_success_latency_ms": {
+        "p50": 561.9153679999727,
+        "p95": 851.5903990000879,
+        "p99": 934.024860000136
+      },
+      "response_hashes": {
+        "db01678b95d4a973b22d146348666b25920913a37c9a7bc6c6dda22501db0561": 400
+      },
+      "sql_per_http_200_total_select": {
+        "6,6": 400
+      },
+      "server_rss_mib": {
+        "before": 149.16015625,
+        "peak_sampled": 152.1875,
+        "after": 152.1875
+      }
+    },
+    {
+      "users": 20,
+      "requests_per_user": 20,
+      "attempts": 400,
+      "exact_success": 400,
+      "elapsed_s": 12.002569607000623,
+      "rps": 33.32619706422663,
+      "successful_rps": 33.32619706422663,
+      "http_statuses": {
+        "200": 400
+      },
+      "errors": {},
+      "first_error_type": null,
+      "first_mismatch": null,
+      "all_attempt_latency_ms": {
+        "p50": 570.481127999301,
+        "p95": 832.1919299996807,
+        "p99": 994.9793900004806,
+        "max": 1040.332391999982
+      },
+      "exact_success_latency_ms": {
+        "p50": 570.481127999301,
+        "p95": 832.1919299996807,
+        "p99": 994.9793900004806
+      },
+      "response_hashes": {
+        "db01678b95d4a973b22d146348666b25920913a37c9a7bc6c6dda22501db0561": 400
+      },
+      "sql_per_http_200_total_select": {
+        "6,6": 400
+      },
+      "server_rss_mib": {
+        "before": 152.1875,
+        "peak_sampled": 152.59375,
+        "after": 152.59375
+      }
+    },
+    {
+      "users": 20,
+      "requests_per_user": 20,
+      "attempts": 400,
+      "exact_success": 400,
+      "elapsed_s": 11.668015300000661,
+      "rps": 34.28175141319684,
+      "successful_rps": 34.28175141319684,
+      "http_statuses": {
+        "200": 400
+      },
+      "errors": {},
+      "first_error_type": null,
+      "first_mismatch": null,
+      "all_attempt_latency_ms": {
+        "p50": 540.4211350005426,
+        "p95": 820.0071569999636,
+        "p99": 913.9525910004522,
+        "max": 1040.8761300004699
+      },
+      "exact_success_latency_ms": {
+        "p50": 540.4211350005426,
+        "p95": 820.0071569999636,
+        "p99": 913.9525910004522
+      },
+      "response_hashes": {
+        "db01678b95d4a973b22d146348666b25920913a37c9a7bc6c6dda22501db0561": 400
+      },
+      "sql_per_http_200_total_select": {
+        "6,6": 400
+      },
+      "server_rss_mib": {
+        "before": 152.59375,
+        "peak_sampled": 152.59375,
+        "after": 151.94921875
+      }
+    }
+  ],
+  "acceptance_p95_ms": 1000,
+  "acceptance_passed": true
+}

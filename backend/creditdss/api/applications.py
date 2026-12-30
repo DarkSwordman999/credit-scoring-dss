@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from ..request_limits import InputModel
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, load_only
 
 from .. import appsettings, audit
 from ..config import get_settings
@@ -179,7 +179,15 @@ def latest_by_app(db: Session, apps: list[Application]) -> tuple[dict, dict, dic
     ids = [a.id for a in apps]
     scor, decs, loans = {}, {}, {}
     if ids:
-        for sr in db.query(ScoringResult).filter(ScoringResult.application_id.in_(ids)).order_by(ScoringResult.id):
+        # Select the exact maximum score ID for each application on this page.
+        # Do not deserialize older evaluations or large immutable snapshots:
+        # the list/borrower summary needs only these projected fields.
+        last_ids = (db.query(func.max(ScoringResult.id)).filter(ScoringResult.application_id.in_(ids))
+                    .group_by(ScoringResult.application_id)).scalar_subquery()
+        for sr in (db.query(ScoringResult).options(load_only(ScoringResult.id, ScoringResult.application_id,
+                    ScoringResult.risk_class, ScoringResult.pd, ScoringResult.score, ScoringResult.pdn,
+                    ScoringResult.recommendation, ScoringResult.stop_factors, ScoringResult.factors))
+                   .filter(ScoringResult.id.in_(last_ids))):
             scor[sr.application_id] = sr
         for d in (db.query(Decision).options(joinedload(Decision.user))
                   .filter(Decision.application_id.in_(ids)).order_by(Decision.id)):
@@ -194,7 +202,12 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
                       date_to: date | None = None, mine: bool = False, page: int = Query(1, ge=1, le=1000), size: int = Query(50, ge=1, le=100),
                       product_id: int | None = None, risk_class: list[str] | None = Query(default=None),
                       user: User = Depends(VIEW), db: Session = Depends(get_db)):
-    query = db.query(Application).join(Client, Client.id == Application.client_id)
+    # The client FK is mandatory. Counting an unfiltered/number-only page
+    # does not need the applicant table; a name/passport search still joins it.
+    client_search = bool(q.strip() and not _mask(user))
+    query = db.query(Application)
+    if client_search:
+        query = query.join(Client, Client.id == Application.client_id)
     if product_id:
         query = query.filter(Application.product_id == product_id)
     if risk_class:
@@ -217,6 +230,8 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
     if user.role == "credit_officer":
         query = query.filter(Application.officer_id == user.id)
     total = query.count()
+    if not client_search:
+        query = query.join(Client, Client.id == Application.client_id)
     # Reuse the existing client join; product/officer are to-one relations.
     # This leaves filters, ownership, count and pagination unchanged and avoids
     # a separate lazy SELECT for each applicant in _list_item.
