@@ -6,6 +6,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { d, dt, MODEL_COLORS, num, pct } from "../format";
 import { useAction, useLoad } from "../hooks";
+import { psiAvailable, psiLabel, type PsiSeries, type PsiStability } from "../psi";
 
 interface Model {
   id: number;
@@ -24,6 +25,9 @@ interface Model {
 interface Breakdown<T> { status: string; rows: T[] }
 interface ChannelQuality { segment: string; n: number; bad: number; gini: number; ks: number; brier: number; pd_mean: number; default_rate: number; calibration_shift: number; below_gini_floor: boolean }
 interface Mon {
+  id?: number;
+  created_at?: string;
+  stability?: PsiStability;
   period: string;
   version: number;
   n_scored: number;
@@ -55,6 +59,12 @@ interface Mon {
   } | null;
 }
 
+function PsiValue({ series, status, value }: { series?: PsiSeries; status?: string | null; value?: number | null }) {
+  const resolved = series?.status ?? status;
+  const shown = series ? series.value : value;
+  return <>{psiAvailable(resolved) ? num(shown, 3) : "—"} <Tag color={resolved === "warning" ? "orange" : resolved === "action" ? "red" : resolved === "normal" ? "green" : "default"}>{psiLabel(resolved)}</Tag></>;
+}
+
 /** Методика оценки: версии и мониторинг (ПР 7-8, «Обучить и опубликовать модель», «Мониторить качество модели»). */
 export default function Models() {
   const { can } = useAuth();
@@ -62,7 +72,20 @@ export default function Models() {
   const models = useLoad(() => api.get<Model[]>("/api/models"));
   const mon = useLoad(() => api.get<Mon[]>("/api/models/monitoring"));
   const published = models.data?.find((m) => m.status === "published");
-  const chart = [...(mon.data || [])].reverse();
+  // API returns newest ID first within a period. Keep all reports in the
+  // table, but never connect different model/reference generations as one PSI.
+  const chartVersion = published?.version ?? mon.data?.[0]?.version;
+  const latest = new Map<string, Mon>();
+  for (const row of mon.data || []) {
+    if (row.version === chartVersion && !latest.has(row.period)) latest.set(row.period, row);
+  }
+  const lastReference = [...latest.values()].find(row => row.stability?.reference)?.stability?.reference;
+  const sameReference = (row: Mon) => !!lastReference && JSON.stringify(row.stability?.reference) === JSON.stringify(lastReference);
+  const chart = [...latest.values()].reverse().map(row => ({
+    ...row,
+    psiRetro: sameReference(row) && psiAvailable(row.stability?.retrospective?.status) ? row.stability?.retrospective?.value : null,
+    psiActual: sameReference(row) && psiAvailable(row.stability?.actual?.status) ? row.stability?.actual?.value : null,
+  }));
 
   return (
     <>
@@ -101,7 +124,7 @@ export default function Models() {
                 <>
                   <div className="toolbar">
                     <Typography.Text type="secondary">
-                      PSI — сдвиг потока заявок относительно выборки, на которой проверялась версия (норма &lt;0,10, предупреждение 0,10–0,25, действие &gt;0,25). Gini и KS — качество на кредитах,
+                      PSI v2 — сдвиг потока уникальных заявок относительно фиксированного эталона (норма &lt;0,10, предупреждение 0,10–0,25, действие &gt;0,25). Ретроспективный пересчёт и сохранённая PD показаны отдельно; отсутствие значения не означает нулевой сдвиг. Gini и KS — качество на кредитах,
                       созревших к концу месяца, при ретроспективной переоценке. Калибровка PD — по сохранённым прогнозам этой версии до выдачи. Разверните строку для анализа калибровки и решений.
                     </Typography.Text>
                     <span className="spacer" />
@@ -115,7 +138,7 @@ export default function Models() {
                     )}
                   </div>
                   {chart.length > 0 && (
-                    <div style={{ height: 280, marginBottom: 16 }}>
+                    <><Typography.Text type="secondary">График версии v{chartVersion}, последний отчёт каждого месяца; PSI только для последнего совместимого эталона; исторический PSI v1 не включён.</Typography.Text><div style={{ height: 280, marginBottom: 16 }}>
                       <ResponsiveContainer>
                         <LineChart data={chart} margin={{ top: 8, right: 24, left: 0, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" />
@@ -125,14 +148,15 @@ export default function Models() {
                           <Legend />
                           <ReferenceLine y={0.10} stroke="#d48806" strokeDasharray="4 4" label="предупреждение" />
                           <ReferenceLine y={0.25} stroke="#cf1322" strokeDasharray="4 4" label="порог PSI" />
-                          <Line type="monotone" dataKey="psi" name="PSI" stroke="#1f4e8c" strokeWidth={2} />
+                          <Line type="monotone" dataKey="psiRetro" name="PSI: ретроспективный" stroke="#1f4e8c" strokeWidth={2} connectNulls={false} />
+                          <Line type="monotone" dataKey="psiActual" name="PSI: сохранённая PD" stroke="#722ed1" strokeWidth={2} connectNulls={false} />
                           <Line type="monotone" dataKey="gini" name="Gini" stroke="#389e0d" strokeWidth={2} />
                           <Line type="monotone" dataKey="gini_ref" name="Gini при проверке" stroke="#999" strokeDasharray="5 5" dot={false} />
                         </LineChart>
                       </ResponsiveContainer>
-                    </div>
+                    </div></>
                   )}
-                  <Table<Mon> rowKey={(r) => `${r.period}-${r.version}`} size="small" loading={mon.loading} dataSource={mon.data || []}
+                  <Table<Mon> rowKey={(r, index) => String(r.id ?? `${r.period}-${r.version}-${r.created_at ?? ""}-${index}`)} size="small" loading={mon.loading} dataSource={mon.data || []}
                     pagination={{ pageSize: 12 }}
                     expandable={{ expandedRowRender: (r) => {
                       const p = r.pd_monitor, o = r.overrides;
@@ -142,6 +166,16 @@ export default function Models() {
                         approved_other_override: "Одобрено с иной категорией",
                       };
                       return <div style={{ padding: 8 }}>
+                        <Typography.Title level={5}>Стабильность потока заявок</Typography.Title>
+                        {r.psi_status === "legacy_report" || !r.stability ? <Alert type="info" showIcon style={{ marginBottom: 12 }}
+                          message="Историческое значение PSI (не сопоставимо с v2)"
+                          description={`Сохранено в прежнем отчёте: ${num(r.stability?.historical_psi ?? r.psi, 3)}. Новый эталон требуется для сопоставимого расчёта.`} /> : <>
+                          <Typography.Paragraph>Ретроспективный пересчёт: <PsiValue series={r.stability.retrospective} /> (n = {r.stability.retrospective?.n ?? "—"}). Сохранённая PD: <PsiValue series={r.stability.actual} /> (n = {r.stability.actual?.n ?? "—"}).</Typography.Paragraph>
+                          <Typography.Paragraph>Вызовов: {r.stability.calls ?? "—"}; полных: {r.stability.complete_calls ?? "—"}; повторных: {r.stability.repeat_calls ?? "—"}; уникальных заявок: {r.stability.unique ?? "—"}; несовместимых: {r.stability.unscorable ?? "—"}.</Typography.Paragraph>
+                          <Typography.Paragraph>Эталон: {r.stability.reference?.period
+                            ? `${r.stability.reference.period[0] ?? "начало истории"} — ${r.stability.reference.period[1]} (не включая конец)`
+                            : "совместимый эталон недоступен"}.</Typography.Paragraph>
+                        </>}
                         <Typography.Title level={5}>Калибровка вероятности дефолта</Typography.Title>
                         {p ? <>
                           <Alert type="info" showIcon style={{ marginBottom: 8 }}
@@ -211,7 +245,8 @@ export default function Models() {
                       { title: "Месяц", dataIndex: "period" },
                       { title: "Версия", dataIndex: "version", render: (v) => `v${v}` },
                       { title: "Оценено заявок", dataIndex: "n_scored", align: "right" },
-                      { title: "PSI", dataIndex: "psi", align: "right", render: (v, r) => <>{num(v, 3)} {r.psi_status === "warning" ? <Tag color="orange">внимание</Tag> : r.psi_status === "action" ? <Tag color="red">действие</Tag> : null}</> },
+                      { title: "PSI: ретроспективный", align: "right", render: (_, r) => <PsiValue series={r.stability?.retrospective} status={r.psi_status} value={r.psi} /> },
+                      { title: "PSI: сохранённая PD", align: "right", render: (_, r) => <PsiValue series={r.stability?.actual} status={r.psi_status === "legacy_report" ? "legacy_report" : undefined} /> },
                       { title: "Созревших кредитов", dataIndex: "n_matured", align: "right" },
                       { title: "Gini", dataIndex: "gini", align: "right", render: (v) => num(v, 3) },
                       { title: "KS", dataIndex: "ks", align: "right", render: (v) => num(v, 3) },

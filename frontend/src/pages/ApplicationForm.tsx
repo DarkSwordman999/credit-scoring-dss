@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Row, Select, Skeleton, Space,
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Popconfirm, Row, Select, Skeleton, Space,
   Typography } from "antd";
 import dayjs from "dayjs";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -76,6 +76,8 @@ function Editor({ id }: { id?: string }) {
   const [known, setKnown] = useState("");
   const [consentDays, setConsentDays] = useState<number | null>(null);
   const [pendingCreate, setPendingCreate] = useState(false);
+  const [revisionConflict, setRevisionConflict] = useState(false);
+  const revision = useRef<number | null | undefined>(undefined);
   const lock = useRef(false);
   const attempt = useRef<CreateAttempt | null>(null);
   const lookup = useRef<AbortController | null>(null);
@@ -108,6 +110,7 @@ function Editor({ id }: { id?: string }) {
         // A registered application cannot be edited on this route, even after
         // a client lost the registration response.
         if (c.status !== "draft") { nav(`/applications/${c.id}`, { replace: true }); return; }
+        revision.current = c.revision_id;
         const pd = c.consents.find((x) => x.kind === "pd");
         const bki = c.consents.find((x) => x.kind === "bki");
         form.setFieldsValue({
@@ -219,7 +222,7 @@ function Editor({ id }: { id?: string }) {
 
   const save = async (andRegister: boolean) => {
     // Ref is set before any await, guarding double-click / Enter before React renders.
-    if (lock.current) return;
+    if (lock.current || revisionConflict) return;
     lock.current = true;
     lookup.current?.abort();
     setBusy(true);
@@ -229,7 +232,10 @@ function Editor({ id }: { id?: string }) {
       if (id) {
         let v: ApplicationFormValues;
         try { v = await form.validateFields(); } catch { return; }
-        card = await api.put<EditableApplicationCard>(`/api/applications/${id}`, body(v));
+        card = await api.put<EditableApplicationCard>("/api/applications/" + id, {
+          ...body(v), ...(revision.current !== undefined ? { expected_revision_id: revision.current } : {}),
+        });
+        revision.current = card.revision_id;
       } else {
         const retrying = attempt.current !== null;
         if (!attempt.current) {
@@ -258,8 +264,13 @@ function Editor({ id }: { id?: string }) {
       }
       if (andRegister && card.status === "draft") {
         try {
-          showRegistration(await api.post<EditableApplicationCard>(`/api/applications/${card.id}/register`));
+          showRegistration(await api.post<EditableApplicationCard>("/api/applications/" + card.id + "/register", undefined, { expected_revision_id: card.revision_id }));
         } catch (e: unknown) {
+          if (e instanceof ApiError && e.status === 409) {
+            message.warning("Редакция или статус заявки изменились. Сверьте актуальную карточку перед повтором.");
+            nav("/applications/" + card.id, { replace: true });
+            return;
+          }
           const details = validationErrors(e);
           if (details.length) {
             message.warning("Черновик сохранён, но зарегистрировать заявку нельзя");
@@ -281,7 +292,10 @@ function Editor({ id }: { id?: string }) {
       message.success("Черновик сохранён");
       nav(`/applications/${card.id}`, { replace: true });
     } catch (e: unknown) {
-      message.error(errorMessage(e));
+      if (id && e instanceof ApiError && e.status === 409) {
+        setRevisionConflict(true);
+        message.warning("Черновик изменён или уже зарегистрирован. Сверьте актуальную карточку перед повтором.");
+      } else message.error(errorMessage(e));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -306,9 +320,15 @@ function Editor({ id }: { id?: string }) {
         <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Заявку нельзя зарегистрировать"
                description={<ul style={{ margin: 0, paddingLeft: 18 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>} />
       )}
+      {revisionConflict && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        message="Нельзя сохранить устаревшую редакцию"
+        description="Ваши несохранённые данные оставлены на экране. Откройте актуальную карточку, затем внесите изменения повторно после сверки."
+        action={<Popconfirm title="Открыть актуальную карточку и отказаться от несохранённых изменений?" onConfirm={() => nav("/applications/" + id, { replace: true })}>
+          <Button>Открыть карточку</Button>
+        </Popconfirm>} />}
       {pendingCreate && <Alert type="warning" showIcon role="status" style={{ marginBottom: 16 }}
         message="Ответ о создании черновика не получен" description="Повтор отправит тот же запрос с тем же ключом. Не меняйте данные или не открывайте новую форму до получения результата." />}
-      <Form form={form} layout="vertical" disabled={busy || pendingCreate} onValuesChange={onValuesChange} aria-busy={busy}>
+      <Form form={form} layout="vertical" disabled={busy || pendingCreate || revisionConflict} onValuesChange={onValuesChange} aria-busy={busy}>
         <Row gutter={16}>
           <Col xs={24} xl={12}>
             <Card title="Клиент" style={{ marginBottom: 16 }}>
@@ -514,13 +534,13 @@ function Editor({ id }: { id?: string }) {
         </Row>
       </Form>
       <Space wrap>
-        {pendingCreate ? <Button type="primary" size="large" loading={busy} disabled={busy} onClick={() => save(false)}>
+        {pendingCreate ? <Button type="primary" size="large" loading={busy} disabled={busy || revisionConflict} onClick={() => save(false)}>
           Повторить сохранение
         </Button> : <>
-          <Button type="primary" size="large" loading={busy} disabled={busy} onClick={() => save(true)}>
+          <Button type="primary" size="large" loading={busy} disabled={busy || revisionConflict} onClick={() => save(true)}>
             Зарегистрировать заявку
           </Button>
-          <Button size="large" loading={busy} disabled={busy} onClick={() => save(false)}>
+          <Button size="large" loading={busy} disabled={busy || revisionConflict} onClick={() => save(false)}>
             Сохранить черновик
           </Button>
         </>}

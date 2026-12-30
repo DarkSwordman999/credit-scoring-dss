@@ -49,6 +49,8 @@ export interface ApplicationInput {
 }
 
 export interface EditableApplicationCard {
+  revision_id?: number | null;
+  revision_status?: "legacy_unknown" | "draft" | "registered" | "review_refresh" | "closed";
   id: number;
   status: ApplicationStatus;
   status_name: string;
@@ -89,6 +91,8 @@ export interface PolicySnapshot {
   terms_rejection_reason?: string;
 }
 export interface ScoringEvidence {
+  application_revision_id?: number | null;
+  evaluation_snapshot_status?: "captured" | "legacy_unknown";
   id: number;
   created_at: string;
   pd: number | null;
@@ -108,7 +112,30 @@ export interface ScoringEvidence {
   model_version: number | null;
   model_name: string;
 }
+export type RefusalReason = "not_disclosed" | "eligibility" | "insufficient_verification" | "affordability";
+export interface TermsRow {
+  amount: number; term_months: number; rate: number;
+  monthly_payment: number | null; pdn: number | null;
+  pdn_band: "lt_50" | "50_to_80" | "ge_80" | null;
+}
+export interface TermsComparison {
+  schema: 1;
+  policy?: "demo_s11_v2";
+  scoring_id: number | null;
+  income: number | null;
+  income_source: "abs_salary" | "confirmed_income" | "stored_scoring_income" | "unavailable";
+  existing_monthly_payments: number | null;
+  basis_status: "available" | "missing_income" | "missing_obligations" | "no_scoring" | "unlinked_legacy_decision";
+  requested: TermsRow | null;
+  recommended: TermsRow | null;
+  final: TermsRow | null;
+  pdn_thresholds: [number, number];
+  comment_min: number;
+}
 export interface DecisionEvidence {
+  scoring_result_id?: number | null;
+  application_revision_id?: number | null;
+  refusal_reason_code?: RefusalReason | null;
   id: number;
   stage: string;
   outcome: string;
@@ -126,9 +153,12 @@ export interface DecisionInput {
   term_months?: number;
   rate?: number;
   comment?: string;
+  refusal_reason_code?: RefusalReason;
 }
 export interface ApplicationCardResponse extends EditableApplicationCard {
   number: string;
+  identity_is_current?: boolean;
+  terms_comparison?: TermsComparison | null;
   legacy_active_conflict?: boolean;
   registered_at: string | null;
   officer: string;
@@ -141,8 +171,9 @@ export interface ApplicationCardResponse extends EditableApplicationCard {
   decisions: DecisionEvidence[];
   actions: string[];
   refusal_reasons: string[];
+  issuance?: { operation_id: string; status: "confirmed" | "pending_reconciliation" } | null;
   loan: { contract_number: string; issued_at: string; amount: number; term_months: number; rate: number } | null;
-  notifications: { channel: string; recipient: string; text: string; created_at: string }[];
+  notifications: { status?: "simulated" | "queued" | "delivered" | "legacy_unknown"; channel: string; recipient: string; text: string; created_at: string }[];
   credit_report: { found: boolean; received_at: string; loans_count: number; active_loans: number;
     total_debt: number; monthly_payments: number; max_dpd: number; current_dpd: number; dpd30_12m: number;
     inquiries_6m: number; history_months: number; bankruptcy: boolean } | null;

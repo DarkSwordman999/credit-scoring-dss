@@ -329,7 +329,7 @@ def test_lost_register_is_not_replayed(server, page):
             assert response.ok
             responses.append(response.json())
             route.abort()
-        page.route("**/api/applications/*/register", lost)
+        page.route("**/api/applications/*/register*", lost)
         page.get_by_role("button", name="Зарегистрировать заявку").click()
         page.get_by_text("Сбор данных не завершён", exact=True).wait_for()
         assert len(responses) == 1 and responses[0]["status"] == "collecting"
@@ -357,3 +357,120 @@ def test_consent_dates_independent_after_edit(server, page):
     card = httpx.get(page.url.replace("/applications/", "/api/applications/"), headers={"Authorization": f"Bearer {token}"}, trust_env=False).json()
     assert {c["kind"]: (c["signed_at"], c["valid_until"]) for c in card["consents"]} == {
         "pd": (values[0].isoformat(), values[1].isoformat()), "bki": (values[2].isoformat(), values[3].isoformat())}
+
+def test_psi_modes_and_legacy_labels(server, page):
+    login(page, server, "analyst")
+    model_id = 1
+    base = {"version": model_id, "n_scored": 10, "n_matured": 0, "gini": None, "gini_ref": None,
+        "default_rate": None, "alerts": [], "pd_monitor": None, "overrides": None}
+    rows = [
+        {**base, "id": 103, "period": "2026-03", "psi": 0.11, "psi_status": "warning",
+          "stability": {"version": 2, "retrospective": {"value": 0.11, "status": "warning", "n": 10},
+                        "actual": {"value": None, "status": "insufficient_data", "n": 0},
+                        "calls": 14, "complete_calls": 12, "repeat_calls": 2, "unique": 10, "unscorable": 0,
+                        "reference": {"period": ["2025-01-01", "2025-12-01"]}}},
+        {**base, "id": 102, "period": "2026-02", "psi": None, "psi_status": "overlapping_reference",
+          "stability": {"version": 2, "retrospective": {"value": None, "status": "overlapping_reference", "n": 10},
+                        "actual": {"value": None, "status": "overlapping_reference", "n": 10}}},
+        {**base, "id": 101, "period": "2026-01", "psi": 0.42, "psi_status": "legacy_report",
+          "stability": {"version": None, "status": "legacy_report", "historical_psi": 0.42}},
+    ]
+    page.route("**/api/models/monitoring", lambda route: route.fulfill(json=rows) if route.request.method == "GET" else route.continue_())
+    page.get_by_text("Методика оценки", exact=True).click()
+    page.get_by_text("Мониторинг (С-15)", exact=True).click()
+    page.get_by_text("PSI: ретроспективный", exact=True).first.wait_for()
+    current = page.locator("tr", has_text="2026-03").first
+    pw.expect(current).to_contain_text("0,11")
+    pw.expect(current).to_contain_text("недостаточно данных")
+    overlap = page.locator("tr", has_text="2026-02").first
+    pw.expect(overlap).to_contain_text("пересечение периодов")
+    history = page.locator("tr", has_text="2026-01").first
+    pw.expect(history).not_to_contain_text("0,42")
+    history.locator("button.ant-table-row-expand-icon").click()
+    page.get_by_text("Историческое значение PSI (не сопоставимо с v2)", exact=True).wait_for()
+    page.get_by_text("Сохранено в прежнем отчёте: 0,42", exact=False).wait_for()
+
+
+def test_terms_refusal_and_stale_review_contract(server, page):
+    # Local real review card augmented with the coordinated API contract; HTTP
+    # 409 is simulated here. Backend invariants have independent tests.
+    login(page, server, "underwriter")
+    token = page.evaluate("localStorage.getItem('creditdss.token')")
+    headers = {"Authorization": f"Bearer {token}"}
+    response = httpx.get(server + "/api/applications", params={"status": "review"}, headers=headers, trust_env=False).json()
+    card_id = response["items"][0]["id"]
+    url = f"{server}/api/applications/{card_id}"
+    sent = []
+    row = {"amount": 300000, "term_months": 36, "rate": 18, "monthly_payment": 10845.72, "pdn": .3474286443, "pdn_band": "lt_50"}
+    def card(route):
+        response = route.fetch()
+        assert response.ok
+        data = response.json()
+        data["revision_id"] = 42
+        data["revision_status"] = "registered"
+        data["scoring"]["id"] = 123 + len(sent)
+        data["scoring"]["rec_amount"] = 300000
+        data["scoring"]["rec_term"] = 36
+        data["scoring"]["rec_rate"] = 18
+        data["terms_comparison"] = {"schema": 1, "scoring_id": data["scoring"]["id"],
+           "income": 60000, "income_source": "confirmed_income", "existing_monthly_payments": 10000,
+           "basis_status": "available", "requested": row, "recommended": row, "final": None,
+           "pdn_thresholds": [.5, .8], "comment_min": 20}
+        route.fulfill(json=data)
+    def conflict(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=409, json={"detail": "Оценка изменилась"})
+    page.route(url, card)
+    page.route(url + "/decision", conflict)
+    page.goto(f"{server}/applications/{card_id}")
+    page.get_by_text("Сравнение условий", exact=True).wait_for()
+    page.get_by_text("Итоговое одобрение", exact=True).wait_for()
+    page.get_by_role("button", name="Принять решение").click()
+    dialog = page.locator(".ant-modal")
+    dialog.get_by_label("Одобрить", exact=True).check()
+    dialog.get_by_label("Срок, мес.").fill("12")
+    dialog.get_by_text("Предварительный платёж", exact=False).wait_for()
+    dialog.get_by_label("Отказать", exact=True).check()
+    dialog.get_by_label("Комментарий", exact=False).fill("Отдельное обоснование человеческого решения")
+    page.get_by_role("button", name="Сохранить решение").click()
+    dialog.get_by_text("Выберите публичную причину", exact=True).wait_for()
+    assert sent == []
+    dialog.get_by_label("Причина для клиента").click()
+    page.locator(".ant-select-dropdown:visible .ant-select-item-option", has_text="Причина не раскрывается").click()
+    page.get_by_role("button", name="Сохранить решение").click()
+    page.get_by_text("Оценка или заявка изменились.", exact=False).wait_for()
+    pw.expect(dialog).not_to_be_visible()
+    assert sent[0]["reviewed_scoring_id"] == 123 and sent[0]["refusal_reason_code"] == "not_disclosed"
+    assert sent[0]["amount"] is None
+    page.get_by_role("button", name="Принять решение").click()
+    assert not page.locator(".ant-modal").get_by_label("Отказать", exact=True).is_checked()
+    assert len(sent) == 1
+
+def test_stale_draft_preserves_unsaved_fields(server, page):
+    login(page, server, "officer")
+    fill_new(page, "777006", consent=False)
+    page.get_by_role("button", name="Сохранить черновик").click()
+    page.get_by_text("Изменить", exact=True).wait_for()
+    url = page.url.replace("/applications/", "/api/applications/")
+    sent = []
+    def card(route):
+        if route.request.method == "GET":
+            response = route.fetch()
+            assert response.ok
+            data = response.json()
+            data["revision_id"] = 101
+            data["revision_status"] = "draft"
+            route.fulfill(json=data)
+        elif route.request.method == "PUT":
+            sent.append(route.request.post_data_json)
+            route.fulfill(status=409, json={"detail": "Устаревшая редакция"})
+        else:
+            route.continue_()
+    page.route(url, card)
+    page.get_by_text("Изменить", exact=True).click()
+    page.get_by_label("Фамилия").fill("Несохранённое")
+    page.get_by_role("button", name="Сохранить черновик").click()
+    page.get_by_text("Нельзя сохранить устаревшую редакцию", exact=True).wait_for()
+    pw.expect(page.get_by_label("Фамилия")).to_have_value("Несохранённое")
+    pw.expect(page.get_by_role("button", name="Сохранить черновик")).to_be_disabled()
+    assert len(sent) == 1 and sent[0]["expected_revision_id"] == 101

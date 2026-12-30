@@ -1,3 +1,4 @@
+import { psiAvailable, psiLabel } from "../psi";
 import { Alert, Button, Card, Col, Empty, List, Row, Skeleton, Statistic, Table, Tag, Typography } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
@@ -91,7 +92,7 @@ interface Dash {
   today: number;
   queues: { title: string; items: QueueItem[] }[];
   alerts: string[];
-  monitoring?: { period: string; psi: number | null; gini: number | null; gini_ref: number | null } | null;
+  monitoring?: { period: string; psi: number | null; psi_status?: string | null; gini: number | null; gini_ref: number | null } | null;
   stop_factor_summary_30d?: { n_scored: number; n_stop_recommended: number; rate: number | null; by_code: Record<string, number> };
   admin?: { users: number; last_backup: { name: string; created: string } | null };
 }
@@ -158,7 +159,8 @@ export default function Dashboard() {
               extra={<Link to="/models">Подробнее</Link>}>
           <Row gutter={16}>
             <Col span={8}>
-              <Statistic title="PSI (порог 0,25)" value={num(data.monitoring.psi, 3)} />
+              <Statistic title="PSI v2 (ретроспективный)" value={psiAvailable(data.monitoring.psi_status) ? num(data.monitoring.psi, 3) : "—"} />
+              <Typography.Text type="secondary">{psiLabel(data.monitoring.psi_status)}{data.monitoring.psi_status === "legacy_report" && ` · историческое значение: ${num(data.monitoring.psi, 3)}`}</Typography.Text>
             </Col>
             <Col span={8}>
               <Statistic title="Gini на созревших кредитах" value={num(data.monitoring.gini, 3)} />

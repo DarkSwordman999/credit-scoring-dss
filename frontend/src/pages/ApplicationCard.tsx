@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Col, Descriptions, Divider, Empty, Form, Input, InputNumber, List, Modal, Popconfirm,
   Progress, Radio, Row, Select, Skeleton, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, Upload } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, DownloadOutlined, EditOutlined, ReloadOutlined, UploadOutlined,
   WarningOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, download } from "../api";
+import { api, ApiError, download } from "../api";
 import { useAuth } from "../auth";
 import { CLASS_COLORS, d, dt, money, num, OUTCOMES, pct, REC_COLORS, STATUS_COLORS } from "../format";
 import { useAction, useDictionaries, useLoad } from "../hooks";
-import type { ApplicationCardResponse, ApplicationHistoryEntry, DecisionInput, PolicySnapshot, ScoringEvidence } from "../applicationTypes";
+import type { ApplicationCardResponse, ApplicationHistoryEntry, DecisionInput, PolicySnapshot, ScoringEvidence, TermsComparison } from "../applicationTypes";
+
+import { basisLabels, overrideLabels, proposedTerms, refusalLabels } from "../terms";
 
 const CHECKS: Record<string, string> = {
   passport: "Паспорт (база недействительных)",
@@ -48,18 +50,37 @@ export default function ApplicationCard() {
   const { user } = useAuth();
   const dict = useDictionaries();
   const { busy, run } = useAction();
+  const { message } = App.useApp();
   const { data: c, loading, setData } = useLoad(() => api.get<ApplicationCardResponse>(`/api/applications/${id}`), [id]);
   const [decision, setDecision] = useState<"underwriter" | "committee" | null>(null);
+  const [staleBlocked, setStaleBlocked] = useState(false);
+  const refreshAfterConflict = async () => {
+    setDecision(null);
+    setStaleBlocked(true);
+    try {
+      const current = await api.get<ApplicationCardResponse>("/api/applications/" + id);
+      setData(current);
+      setStaleBlocked(false);
+    } catch { message.error("Не удалось обновить карточку. Повторите обновление перед принятием решения."); }
+  };
 
   if (loading && !c) return <Skeleton active />;
   if (!c) return null;
-  const a = c.actions;
+  const a = staleBlocked ? [] : c.actions;
   const sc = c.scoring;
   const choice = (k: string, v: string) => dict?.choices[k]?.[v] || v;
 
   const act = async (path: string, ok: string, body?: unknown) => {
-    const r = await run(() => api.post<ApplicationCardResponse>(`/api/applications/${id}/${path}`, body), ok);
-    if (r) setData(r);
+    const r = await run(() => api.post<ApplicationCardResponse>("/api/applications/" + id + "/" + path, body,
+      path === "register" ? { expected_revision_id: c.revision_id } : undefined), path === "register" || path === "issue" ? undefined : ok);
+    if (r) {
+      setData(r);
+      if (path === "register") message.info("Заявка: " + r.status_name);
+      if (path === "issue") {
+        if (r.loan && r.status === "issued") message.success("Кредит выдан");
+        else message.warning("Выдача не подтверждена. Проверьте состояние операции.");
+      }
+    } else if (path === "register" || path === "issue") refreshAfterConflict();
   };
 
   return (
@@ -125,6 +146,15 @@ export default function ApplicationCard() {
         </Space>
       </div>
 
+      {staleBlocked && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        message="Требуется заново проверить актуальную оценку" description="До успешной загрузки карточки действия заблокированы."
+        action={<Button onClick={refreshAfterConflict}>Обновить карточку</Button>} />}
+      {c.revision_status === "legacy_unknown" && <Alert type="info" showIcon style={{ marginBottom: 16 }}
+        message="Историческая редакция заявки не подтверждена" description="Нынешние данные клиента не доказывают, что на момент старого решения они были такими же." />}
+      {c.issuance?.status === "pending_reconciliation" && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        message="Выдача ожидает подтверждения" description={"Не создавайте новый договор, пока операция не сверена. Идентификатор операции: " + c.issuance.operation_id} />}
+      {c.revision_status === "review_refresh" && <Alert type="info" showIcon style={{ marginBottom: 16 }}
+        message="Редакция сохранена при повторном рассмотрении" description="Это новый зафиксированный снимок, а не восстановление исходной исторической регистрации." />}
       {c.legacy_active_conflict && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }}
                message="Исторический конфликт активных заявок"
@@ -148,6 +178,7 @@ export default function ApplicationCard() {
       <div className="card-grid">
         <div>
           <Card title="Клиент и кредит" size="small" style={{ marginBottom: 16 }}>
+            {c.identity_is_current && <Typography.Paragraph type="secondary">ФИО, паспорт, адрес и контакты из текущего справочника клиента. Не являются историческим снимком.</Typography.Paragraph>}
             <Descriptions column={2} size="small">
               <Descriptions.Item label="Клиент" span={2}><Link to={`/clients/${c.client.id}`}><b>{c.client.full_name}</b></Link></Descriptions.Item>
               <Descriptions.Item label="Дата рождения">{d(c.client.birth_date)}</Descriptions.Item>
@@ -215,6 +246,7 @@ export default function ApplicationCard() {
 
         <div>
           <Scoring sc={sc} c={c} />
+          <TermsPanel terms={c.terms_comparison} />
           <Card title="Решения" size="small" style={{ marginBottom: 16 }}>
             {c.decisions.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Решений ещё нет" />
@@ -236,14 +268,17 @@ export default function ApplicationCard() {
                           отличается от рекомендации «{dict?.recommendations[x.recommendation]}»
                         </Tag>
                       )}
+                      {x.outcome === "reject" && <div>Причина для клиента: {x.refusal_reason_code ? refusalLabels[x.refusal_reason_code] : "историческая причина не раскрывается"}</div>}
+                      <div><Typography.Text type="secondary">Оценка: {x.scoring_result_id ?? "связь не подтверждена"}; редакция: {x.application_revision_id ?? "не подтверждена"}</Typography.Text></div>
                       {x.comment && <div><Typography.Text type="secondary">{x.comment}</Typography.Text></div>}
                     </>
                   ),
                 }))}
               />
             )}
-            {c.refusal_reasons.length > 0 && (
-              <Alert type="info" showIcon message="Причины отказа для клиента" description={c.refusal_reasons.join("; ")} />
+            {c.status === "rejected" && (
+              <Alert type="info" showIcon message="Причина отказа для клиента"
+                description={refusalLabels[[...c.decisions].reverse().find(x => x.outcome === "reject")?.refusal_reason_code ?? "not_disclosed"]} />
             )}
             {c.loan && (
               <Alert type="success" showIcon style={{ marginTop: 8 }} message={`Кредитный договор ${c.loan.contract_number}`}
@@ -262,7 +297,7 @@ export default function ApplicationCard() {
                           renderItem={(n) => (
                             <List.Item>
                               <List.Item.Meta title={`${n.channel === "sms" ? "SMS" : "E-mail"} ${n.recipient} · ${dt(n.created_at)}`}
-                                              description={n.text} />
+                                              description={<><Tag>{({simulated: "Имитация", queued: "В очереди", delivered: "Доставлено", legacy_unknown: "Исторический статус неизвестен"} as const)[n.status ?? "legacy_unknown"]}</Tag>{n.status !== "legacy_unknown" && n.status !== undefined ? n.text : ""}</>} />
                             </List.Item>
                           )} />
                   ),
@@ -276,6 +311,7 @@ export default function ApplicationCard() {
 
       {decision && user && (
         <DecisionModal c={c} stage={decision} limit={c.user_limit} onClose={() => setDecision(null)}
+                       onStale={refreshAfterConflict}
                        onDone={(r) => {
                          setData(r);
                          setDecision(null);
@@ -296,11 +332,16 @@ function Scoring({ sc, c }: { sc: ScoringEvidence | null; c: ApplicationCardResp
   }
   const up = sc.factors.filter((f) => f.effect === "risk_up");
   const down = sc.factors.filter((f) => f.effect === "risk_down");
-  const pdnPct = sc.pdn === null ? null : Math.round(sc.pdn * 100);
+  const pdn = c.terms_comparison
+    ? c.terms_comparison.scoring_id === sc.id ? c.terms_comparison.requested?.pdn ?? null : null
+    : sc.pdn;
+  const pdnPct = pdn === null ? null : Math.round(pdn * 100);
   return (
     <Card size="small" style={{ marginBottom: 16 }}
           title={<>Оценка кредитоспособности {sc.fallback && <Tag color="orange">резервная методика</Tag>}</>}
           extra={<Typography.Text type="secondary">{sc.model_version ? `методика v${sc.model_version}` : sc.model_name} · {dt(sc.created_at)}</Typography.Text>}>
+      <Typography.Paragraph type="secondary">Оценка №{sc.id} · редакция {sc.application_revision_id ?? "не подтверждена"}
+        {sc.evaluation_snapshot_status === "legacy_unknown" && " · исторический снимок не подтверждён"}</Typography.Paragraph>
       {sc.stop_factors.length > 0 && (
         <Alert type="error" showIcon icon={<WarningOutlined />} style={{ marginBottom: 12 }}
                message="Сработали стоп-факторы кредитной политики"
@@ -321,10 +362,10 @@ function Scoring({ sc, c }: { sc: ScoringEvidence | null; c: ApplicationCardResp
         </Col>
         <Col span={10}>
           <Typography.Text type="secondary">Долговая нагрузка (ПДН)</Typography.Text>
-          {pdnPct === null || sc.pdn === null ? <div>—</div> :
+          {pdnPct === null || pdn === null ? <div>—</div> :
             <Progress percent={Math.min(pdnPct, 100)} format={() => `${pdnPct} %`}
-                      status={sc.pdn > 0.8 ? "exception" : sc.pdn > 0.5 ? "normal" : "success"}
-                      strokeColor={sc.pdn > 0.8 ? undefined : sc.pdn > 0.5 ? "#faad14" : undefined} />}
+                      status={pdn >= 0.8 ? "exception" : pdn >= 0.5 ? "normal" : "success"}
+                      strokeColor={pdn >= 0.8 ? undefined : pdn >= 0.5 ? "#faad14" : undefined} />}
         </Col>
       </Row>
       {sc.pd !== null && <Alert type="warning" showIcon style={{ marginTop: 12 }}
@@ -533,12 +574,34 @@ function History({ id }: { id: number }) {
   );
 }
 
-function DecisionModal({ c, stage, limit, onClose, onDone }: {
-  c: ApplicationCardResponse; stage: "underwriter" | "committee"; limit: number | null; onClose: () => void; onDone: (r: ApplicationCardResponse) => void;
+function TermsPanel({ terms }: { terms?: TermsComparison | null }) {
+  if (!terms) return null;
+  const rows = [
+    { label: "Запрошено", row: terms.requested },
+    { label: "Рекомендовано", row: terms.recommended },
+    { label: "Итоговое одобрение", row: terms.final },
+  ];
+  return <Card title="Сравнение условий" size="small" style={{ marginBottom: 16 }}>
+    <Typography.Paragraph type="secondary">{basisLabels[terms.basis_status]} · доход {money(terms.income)} руб./мес. ({({abs_salary: "зарплатный проект", confirmed_income: "подтверждённый доход", stored_scoring_income: "сохранённый доход; источник неизвестен", unavailable: "неизвестен"})[terms.income_source]}); существующие платежи {money(terms.existing_monthly_payments)} руб./мес.</Typography.Paragraph>
+    <Table size="small" pagination={false} rowKey="label" dataSource={rows}
+      columns={[
+        { title: "Условия", dataIndex: "label" },
+        { title: "Сумма, руб.", render: (_, r) => money(r.row?.amount) },
+        { title: "Срок / ставка", render: (_, r) => r.row ? String(r.row.term_months) + " мес. / " + num(r.row.rate) + "%" : "—" },
+        { title: "Платёж, руб./мес.", render: (_, r) => num(r.row?.monthly_payment, 2) },
+        { title: "ПДН", render: (_, r) => pct(r.row?.pdn) },
+      ]} />
+  </Card>;
+}
+
+function DecisionModal({ c, stage, limit, onClose, onDone, onStale }: {
+  c: ApplicationCardResponse; stage: "underwriter" | "committee"; limit: number | null; onClose: () => void; onStale: () => void; onDone: (r: ApplicationCardResponse) => void;
 }) {
   const sc = c.scoring;
   const [form] = Form.useForm<DecisionInput>();
-  const { busy, run } = useAction();
+  const { message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
   const [minLen, setMinLen] = useState(20);
   useEffect(() => {
     api.get<{ values: { comment_min: number } }>("/api/settings").then((r) => setMinLen(r.values.comment_min)).catch(() => undefined);
@@ -546,25 +609,49 @@ function DecisionModal({ c, stage, limit, onClose, onDone }: {
   const outcome = Form.useWatch("outcome", form) as string | undefined;
   const amount = Form.useWatch("amount", form) as number | undefined;
   const rate = Form.useWatch("rate", form) as number | undefined;
+  const term = Form.useWatch("term_months", form);
   const comment = (Form.useWatch("comment", form) as string | undefined) || "";
   const approve = outcome === "approve" || outcome === "approve_changed";
+  const proposed = approve ? proposedTerms(c.terms_comparison, amount, term, rate) : null;
+  const reference = c.terms_comparison?.recommended ?? c.terms_comparison?.requested;
   const differs = !!outcome && outcome !== "docs" && (
     outcome !== sc?.recommendation ||
-    (approve && ((sc?.rec_amount != null && amount !== undefined && amount > sc?.rec_amount) ||
-      (sc?.rec_rate != null && rate !== undefined && rate < sc?.rec_rate))));
+    (approve && ((sc?.rec_amount != null && amount !== undefined && amount > sc.rec_amount + 0.005) ||
+      (sc?.rec_rate != null && rate !== undefined && rate < sc.rec_rate - 0.005) ||
+      (!!c.terms_comparison && ((reference?.term_months != null && term !== undefined && term !== reference.term_months) ||
+        proposed?.pdn == null || (!!reference?.pdn_band && proposed.pdn_band !== reference.pdn_band))))));
   const overLimit = approve && limit !== null && amount !== undefined && amount > limit;
   const last = [...c.decisions].reverse().find((x) => x.outcome === "committee");
 
   const submit = async (v: DecisionInput) => {
-    const r = await run(() => api.post<ApplicationCardResponse>(`/api/applications/${c.id}/${stage === "committee" ? "committee" : "decision"}`, {
-      outcome: v.outcome, amount: v.amount ?? null, term_months: v.term_months ?? null, rate: v.rate ?? null, comment: v.comment || "",
-    }), "Решение сохранено");
-    if (r) onDone(r);
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const r = await api.post<ApplicationCardResponse>("/api/applications/" + c.id + "/" + (stage === "committee" ? "committee" : "decision"), {
+        outcome: v.outcome, amount: approve ? v.amount ?? null : null, term_months: approve ? v.term_months ?? null : null,
+        rate: approve ? v.rate ?? null : null, comment: v.comment || "",
+        ...(c.revision_id !== undefined ? { reviewed_scoring_id: sc?.id ?? null } : {}),
+        ...(v.outcome === "reject" ? { refusal_reason_code: v.refusal_reason_code } : {}),
+      });
+      message.success("Решение сохранено");
+      onDone(r);
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 409) {
+        message.warning("Оценка или заявка изменились. Проверьте актуальную карточку и примите решение заново.");
+        onStale();
+      } else {
+        const data = e instanceof ApiError ? e.data : null;
+        const codes = data && typeof data === "object" && "override_reasons" in data && Array.isArray(data.override_reasons) ? data.override_reasons : [];
+        message.error((e instanceof Error ? e.message : "Не удалось сохранить решение") +
+          (codes.length ? ": " + codes.map(code => overrideLabels[String(code)] ?? String(code)).join("; ") : ""));
+      }
+    } finally { lock.current = false; setBusy(false); }
   };
 
   const init = stage === "committee" && last
-    ? { outcome: sc?.recommendation === "reject" ? "approve_changed" : sc?.recommendation, amount: last.amount, term_months: last.term_months, rate: last.rate }
-    : { outcome: sc?.recommendation, amount: sc?.rec_amount ?? c.application.amount, term_months: sc?.rec_term ?? c.application.term_months,
+    ? { outcome: undefined, amount: last.amount, term_months: last.term_months, rate: last.rate }
+    : { outcome: undefined, amount: sc?.rec_amount ?? c.application.amount, term_months: sc?.rec_term ?? c.application.term_months,
         rate: sc?.rec_rate ?? c.application.base_rate };
 
   return (
@@ -574,7 +661,7 @@ function DecisionModal({ c, stage, limit, onClose, onDone }: {
         Рекомендация системы: <Tag color={REC_COLORS[sc?.recommendation ?? ""]}>{sc?.recommendation_name || "—"}</Tag>
         {sc?.rec_amount != null && sc?.rec_amount !== undefined && `${money(sc?.rec_amount)} руб. на ${sc?.rec_term} мес. под ${num(sc?.rec_rate)} %`}
       </Typography.Paragraph>
-      <Form form={form} layout="vertical" initialValues={init} onFinish={submit}>
+      <Form form={form} layout="vertical" disabled={busy} initialValues={init} onFinish={submit}>
         <Form.Item name="outcome" label="Решение" rules={[{ required: true }]}>
           <Radio.Group>
             <Space direction="vertical">
@@ -604,12 +691,18 @@ function DecisionModal({ c, stage, limit, onClose, onDone }: {
             </Col>
           </Row>
         )}
+        {proposed && <Alert type="info" style={{ marginBottom: 12 }}
+          message={"Предварительный платёж " + num(proposed.monthly_payment, 2) + " руб./мес. · ПДН " + pct(proposed.pdn)}
+          description="Расчёт в интерфейсе ориентировочный; сервер проверяет итоговые условия и финансовую базу." />}
+        {outcome === "reject" && <Form.Item name="refusal_reason_code" label="Причина для клиента" rules={[{ required: true, message: "Выберите публичную причину" }]}>
+          <Select options={Object.entries(refusalLabels).map(([value, label]) => ({ value, label }))} placeholder="Выберите причину" />
+        </Form.Item>}
         {overLimit && stage === "underwriter" && (
           <Alert type="warning" showIcon style={{ marginBottom: 12 }}
                  message={`Сумма больше вашего лимита полномочий (${money(limit)} руб.): заявка уйдёт на кредитный комитет`} />
         )}
         <Form.Item name="comment"
-                   label={outcome === "docs" ? "Какие документы нужны" : differs ? `Комментарий (обязателен, не короче ${minLen} символов)` : "Комментарий"}
+                   label={outcome === "docs" ? "Какие документы нужны" : differs ? `Комментарий (внутренний, обязателен, не короче ${minLen} символов)` : "Комментарий (внутренний, не для клиента)"}
                    rules={[
                      { required: outcome === "docs" || differs, message: "Нужен комментарий" },
                      { min: differs ? minLen : 0, message: `Не короче ${minLen} символов` },
