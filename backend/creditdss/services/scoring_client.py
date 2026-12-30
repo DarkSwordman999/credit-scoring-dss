@@ -5,6 +5,8 @@ use the explicitly marked reserve methodology on the SAME captured features and
 policy. Invalid input, malformed response or authentication/configuration rejection never scores
 silently using another model.
 """
+from dataclasses import dataclass, field
+
 import httpx
 from sqlalchemy.orm import Session
 
@@ -25,9 +27,26 @@ def fallback(db: Session, app_id: int, snapshot: ss.Snapshot | None = None) -> d
     return ss.evaluate(snapshot if snapshot is not None else ss.capture(db, app_id), fallback=True)
 
 
-def _technical_failure(db, app_id, snapshot, event_code):
-    audit.integration(db, event_code)
-    return fallback(db, app_id, snapshot)
+@dataclass(frozen=True)
+class Transport:
+    url: str
+    key: str = field(repr=False)
+    timeout: float = 10.0
+
+
+def transport() -> Transport:
+    settings = get_settings()
+    return Transport(settings.scoring_url, settings.scoring_key, settings.scoring_timeout)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    result: dict
+    event_code: str | None = None
+
+
+def _technical_failure(snapshot, event_code):
+    return Outcome(ss.evaluate(snapshot, fallback=True), event_code)
 
 
 def _rejected(message: str, status: int, code: str):
@@ -52,37 +71,50 @@ def _persistable_result(snapshot, result):
 
 def score(db: Session, app_id: int) -> dict:
     snapshot = ss.capture(db, app_id)
-    return _persistable_result(snapshot, _score_captured(db, app_id, snapshot))
+    outcome = score_snapshot(snapshot)
+    if outcome.event_code:
+        audit.integration(db, outcome.event_code)
+    return outcome.result
 
 
-def _score_captured(db, app_id, snapshot):
-    settings = get_settings()
-    url = settings.scoring_url
+def score_snapshot(snapshot: ss.Snapshot, *, route: Transport | None = None,
+                   operation_id: str | None = None) -> Outcome:
+    """Pure transport/calculation; accepts no Session and never touches DB.
+
+    An optional stable operation ID is retained across technical attempts.
+    The scoring service is stateless; the DB worker fences completion separately.
+    """
+    route = route or transport()
+    result = _score_captured(snapshot, route, operation_id)
+    return Outcome(_persistable_result(snapshot, result.result), result.event_code)
+
+
+def _score_captured(snapshot, route: Transport, operation_id):
+    app_id = snapshot.payload()["application_id"]
+    url = route.url
     if not url:
-        return ss.evaluate(snapshot)
-    # A configured transport without credentials is a misconfiguration, not
-    # a service outage. Never transmit or pick another methodology silently.
-    if not settings.scoring_key:
+        return Outcome(ss.evaluate(snapshot))
+    if not route.key:
         raise _rejected("Оценка недоступна: ошибка конфигурации сервиса скоринга", 503, "scoring.configuration_invalid")
     expected = ss.response(snapshot)
+    headers = {"X-Service-Key": route.key}
+    if operation_id:
+        headers["Idempotency-Key"] = operation_id
     try:
         r = httpx.post(url.rstrip("/") + "/score",
                        json={"application_id": app_id, "snapshot": snapshot.payload(),
                              "snapshot_sha256": snapshot.sha256},
-                       headers={"X-Service-Key": settings.scoring_key},
-                       timeout=settings.scoring_timeout, trust_env=False, follow_redirects=False)
+                       headers=headers, timeout=route.timeout, trust_env=False, follow_redirects=False)
     except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError):
-        return _technical_failure(db, app_id, snapshot, "scoring.reserve_network")
+        return _technical_failure(snapshot, "scoring.reserve_network")
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError):
         raise _rejected("Оценка недоступна: ошибка конфигурации сервиса скоринга", 503, "scoring.configuration_invalid") from None
     if 500 <= r.status_code < 600:
-        return _technical_failure(db, app_id, snapshot, "scoring.reserve_5xx")
+        return _technical_failure(snapshot, "scoring.reserve_5xx")
     if r.status_code in (401, 403):
         raise _rejected("Оценка недоступна: ошибка доступа к сервису скоринга", 503, "scoring.configuration_invalid")
     if 400 <= r.status_code < 500:
         raise _rejected(ss.BAD_INPUT, 422, "scoring.input_rejected")
-    # Redirects, malformed successful payloads and mismatched attestations
-    # indicate an untrusted protocol result. Fail closed, not reserve.
     if r.status_code != 200:
         raise _rejected("Оценка недоступна: некорректный ответ сервиса скоринга", 502, "scoring.response_invalid")
     try:
@@ -99,4 +131,4 @@ def _score_captured(db, app_id, snapshot):
     except (ValueError, TypeError, OverflowError):
         raise _rejected("Оценка недоступна: некорректный ответ сервиса скоринга", 502, "scoring.response_invalid") from None
     result.pop("snapshot")
-    return result
+    return Outcome(result)

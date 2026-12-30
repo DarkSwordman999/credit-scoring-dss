@@ -17,6 +17,7 @@ from ..models import (FINAL_STATUSES, RECOMMENDATIONS, STATUSES, AbsData, Applic
                       Verification)
 from . import financial_terms, integration, scoring_client, history
 from .privacy_events import REFUSAL_REASONS
+from . import scoring_jobs
 from ..scoring.terms import validate_terms
 
 PASSPORT_SERIES = re.compile(r"^\d{4}$")
@@ -210,6 +211,8 @@ def collect(db: Session, app: Application, user: User | None = None, manual: boo
     st = appsettings.all_(db)
     if app.status not in ("registered", "collecting"):
         raise Conflict("Сбор данных уже выполнен")
+    if manual and app.status == "collecting" and scoring_jobs.retry_failed(db, app, user):
+        return app
     prev = app.status
     app.status = "collecting"
     today = date.today()
@@ -337,13 +340,20 @@ def retry_due(db: Session) -> int:
 
 # ---------------------------------------------------------------- скоринг (ПР 5-6, блок A3)
 
-def run_scoring(db: Session, app: Application, user: User | None = None) -> ScoringResult:
+def run_scoring(db: Session, app: Application, user: User | None = None) -> ScoringResult | None:
     revision = history.registered_revision(db, app)
     if revision is None:
         # Legacy workflow: capture CURRENT data in a new revision. Never claim
         # these are the inputs of a historical score or registration.
         revision = history.capture_revision(db, app, user, "review_refresh")
-    res = scoring_client.score(db, app.id)
+    if scoring_jobs.should_defer():
+        scoring_jobs.enqueue(db, app, revision, user)
+        return None
+    return persist_scoring(db, app, revision, scoring_client.score(db, app.id), user)
+
+
+def persist_scoring(db: Session, app: Application, revision, res: dict, user: User | None = None) -> ScoringResult:
+    """Single result write path for synchronous and leased deferred scoring."""
     sr = ScoringResult(application_id=app.id, application_revision_id=revision.id,
                        evaluation_snapshot=res.get("evaluation_snapshot"), model_id=res.get("model_id"), pd=res["pd"], score=res["score"],
                        risk_class=res["risk_class"], pdn=res["pdn"], stop_factors=res["stop_factors"],
@@ -367,7 +377,7 @@ def latest_scoring(db: Session, app_id: int) -> ScoringResult | None:
             .order_by(ScoringResult.id.desc()).first())
 
 
-def rescore(db: Session, user: User, app: Application) -> ScoringResult:
+def rescore(db: Session, user: User, app: Application) -> ScoringResult | None:
     db.refresh(app, with_for_update=True)
     if app.status != "review":
         raise Conflict("Повторная оценка возможна для заявки «На рассмотрении»")
@@ -622,10 +632,13 @@ def issue(db: Session, user: User, app: Application) -> Loan:
 def client_refused(db: Session, user: User, app: Application, comment: str = "") -> Application:
     lock_applications(db)
     db.refresh(app, with_for_update=True)
-    if app.status not in ("draft", "registered", "collecting", "docs_required", "review", "committee", "approved"):
+    if app.status not in ("draft", "registered", "collecting", "docs_required", "review", "committee", "approved", "scoring"):
         raise Conflict("Закрыть по отказу можно только незавершённую заявку")
     if history.pending_issuance(db, app.id) is not None:
         raise Conflict("Операция выдачи уже начата; требуется сверка АБС перед завершением заявки")
+    cancelled_job = scoring_jobs.cancel(db, app)
+    if app.status == "scoring" and not cancelled_job:
+        raise Conflict("Оценка не находится в управляемой очереди; требуется сверка")
     previous = app.status
     app.status = "client_refused"
     req = db.query(BkiRequest).filter_by(application_id=app.id, status="pending").first()

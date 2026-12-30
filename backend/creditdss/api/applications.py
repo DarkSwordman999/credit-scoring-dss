@@ -21,7 +21,7 @@ from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
 from ..models import (FINAL_STATUSES, MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application,
                       ApplicationActiveClient, ApplicationRequest, AuditLog, BkiRequest, Client, Consent, CreditReport,
-                      Decision, Document, Loan, Notification, PrivacyWithdrawalRequest, ScoringResult, User,
+                      Decision, Document, Loan, Notification, PrivacyWithdrawalRequest, ScoringJob, ScoringResult, User,
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
@@ -136,7 +136,7 @@ def _client_name(c: Client, masked: bool) -> str:
     return c.full_name
 
 
-def actions(user: User, app: Application) -> list[str]:
+def actions(user: User, app: Application, *, job_active: bool = False) -> list[str]:
     """Какие действия доступны пользователю по заявке — интерфейс показывает только их."""
     r, s = user.role, app.status
     out = []
@@ -145,6 +145,8 @@ def actions(user: User, app: Application) -> list[str]:
             out += ["edit", "register", "upload", "refuse"]
         if s in ("registered", "collecting"):
             out += ["collect", "refuse"]
+        if s == "scoring" and job_active:
+            out += ["refuse"]
         if s == "docs_required":
             out += ["upload", "return", "refuse"]
         if s in ("review", "committee"):
@@ -319,6 +321,8 @@ def card(db: Session, app: Application, user: User) -> dict:
                                                   draft_terms=draft_terms)
     # Only a boolean for an already accessible card; no extra application identifiers or PII.
     active = db.get(ApplicationActiveClient, app.client_id) if app.status not in FINAL_STATUSES else None
+    job = (db.query(ScoringJob).filter_by(application_id=app.id)
+           .order_by(ScoringJob.id.desc()).first())
     return {
         "legacy_active_conflict": bool(active and active.active_count > 1),
         "id": app.id, "number": app.number, "status": app.status, "status_name": STATUSES[app.status],
@@ -350,6 +354,8 @@ def card(db: Session, app: Application, user: User) -> dict:
         "verifications": [{"check": v.check, "passed": v.passed, "message": "***" if masked else v.message}
                           for v in db.query(Verification).filter_by(application_id=app.id).all()],
         "scoring": None if sr is None else _scoring_out(sr),
+        "scoring_job": None if job is None else {"state": job.state, "attempts": job.attempts,
+                                                  "failure_code": job.failure_code},
         "terms_comparison": terms_comparison,
         "scoring_history": [{"id": s.id, "created_at": s.created_at, "pd": s.pd, "risk_class": s.risk_class,
                              "recommendation": s.recommendation, "model_version": s.model.version if s.model else None,
@@ -369,7 +375,7 @@ def card(db: Session, app: Application, user: User) -> dict:
         "notifications": [notification_view(n, masked)
                           for n in db.query(Notification).filter_by(application_id=app.id).all()],
         "refusal_reasons": svc.refusal_reasons(db, app.id) if app.status == "rejected" else [],
-        "actions": [a for a in actions(user, app) if not (intent and a == "refuse")],
+        "actions": [a for a in actions(user, app, job_active=bool(job and job.state in ("queued", "running"))) if not (intent and a == "refuse")],
         "user_limit": float(user.limit_amount) if user.limit_amount is not None else None,
     }
 

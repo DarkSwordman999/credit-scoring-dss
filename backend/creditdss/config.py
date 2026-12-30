@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     scoring_url: str = ""
     scoring_timeout: float = 10.0
     scoring_batch_workers: int = Field(default=4, ge=1, le=8)
+    # Opt-in durable scoring queue; local/synchronous behavior is unchanged by default.
+    scoring_deferred_enabled: bool = False
+    scoring_job_max_pending: int = Field(default=256, ge=1, le=10000)
     # ключ, которым основной сервер подписывает запросы к сервису скоринга (заголовок X-Service-Key)
     scoring_key: str = ""
 
@@ -87,6 +90,7 @@ class Settings(BaseSettings):
             self.ldap_url = ""
             self.abs_api_key = ""
             self.scoring_url = ""
+            self.scoring_deferred_enabled = False
             return self
         if self.environment.lower() != "production":
             return self

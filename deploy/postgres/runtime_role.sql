@@ -13,6 +13,10 @@ REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM :"runtime_role";
 REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_chain_entries FROM :"runtime_role";
 REVOKE INSERT, DELETE, TRUNCATE, UPDATE ON public.audit_chain_state FROM :"runtime_role";
 GRANT UPDATE (last_audit_id, last_hash, entry_count) ON public.audit_chain_state TO :"runtime_role";
+-- Durable scoring evidence may only change execution/lease fields.
+REVOKE UPDATE, DELETE, TRUNCATE ON public.scoring_jobs FROM :"runtime_role";
+GRANT UPDATE (result_id, route_mac, state, attempts, attempt_limit, available_at,
+              lease_token, lease_until, failure_code, updated_at) ON public.scoring_jobs TO :"runtime_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"runtime_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public

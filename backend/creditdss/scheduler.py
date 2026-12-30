@@ -69,9 +69,25 @@ def job_backup(s):
     return f"создана {backup.make().name}"
 
 
+def job_scoring():
+    """Separate short transactions; never decorate with _job (session spans work)."""
+    from .services import scoring_jobs
+    try:
+        count = scoring_jobs.process_bounded()
+        if count:
+            emit("scoring.jobs_processed", component="scheduler", count=count)
+    except Exception as exc:
+        # A process/DB interruption leaves the lease recoverable.
+        emit("scoring.job_worker_failed", level=logging.ERROR, component="scheduler",
+             error_type=type(exc).__name__)
+
+
 def _add_jobs(sched) -> None:
     tz = get_settings().timezone
     sched.add_job(job_retry, IntervalTrigger(minutes=1), id="retry")
+    # Drain already queued work even if enqueue flag is turned off.
+    sched.add_job(job_scoring, IntervalTrigger(seconds=5), id="scoring_jobs",
+                  max_instances=1, coalesce=True)
     sched.add_job(job_monitor, CronTrigger(day=1, hour=4, minute=0, timezone=tz), id="monitor", coalesce=True,
                   misfire_grace_time=24 * 3600)
     sched.add_job(job_backup, CronTrigger(hour=2, minute=0, timezone=tz), id="backup", coalesce=True,

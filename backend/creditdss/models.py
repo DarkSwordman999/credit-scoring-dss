@@ -368,6 +368,40 @@ class ScoringResult(Base):
     model: Mapped[ScoringModel | None] = relationship()
 
 
+class ScoringJob(Base):
+    """Durable technical scoring job: immutable input, leased execution, one result."""
+    __tablename__ = "scoring_jobs"
+    __table_args__ = (
+        CheckConstraint("state IN ('queued','running','done','failed','cancelled')", name="ck_scoring_job_state"),
+        CheckConstraint("attempts >= 0 AND attempt_limit >= 1", name="ck_scoring_job_attempts"),
+        CheckConstraint("(state = 'done' AND result_id IS NOT NULL) OR (state <> 'done' AND result_id IS NULL)", name="ck_scoring_job_result"),
+        CheckConstraint("(state = 'running' AND lease_token IS NOT NULL AND lease_until IS NOT NULL) OR (state <> 'running' AND lease_token IS NULL AND lease_until IS NULL)", name="ck_scoring_job_lease"),
+        Index("uq_scoring_job_active_app", "application_id", unique=True,
+              postgresql_where=text("state IN ('queued','running')"),
+              sqlite_where=text("state IN ('queued','running')")),
+        Index("ix_scoring_job_due", "state", "available_at", "lease_until"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    application_revision_id: Mapped[int] = mapped_column(ForeignKey("application_revisions.id"))
+    prior_result_id: Mapped[int | None] = mapped_column(ForeignKey("scoring_results.id"), nullable=True)
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("scoring_results.id"), nullable=True, unique=True)
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    operation_id: Mapped[str] = mapped_column(String(64), unique=True)
+    snapshot_json: Mapped[str] = mapped_column(Text)
+    snapshot_sha256: Mapped[str] = mapped_column(String(64))
+    route_mac: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20), default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    attempt_limit: Mapped[int] = mapped_column(Integer, default=3)
+    available_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    lease_token: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    failure_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
 class Decision(Base):
     """Решение по заявке: рекомендация, итог, условия, комментарий; этап — андеррайтер или кредитный комитет."""
     __tablename__ = "decisions"

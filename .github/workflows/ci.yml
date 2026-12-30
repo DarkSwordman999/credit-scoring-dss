@@ -35,6 +35,8 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev-linux.lock && pip install --no-deps -e .
       - name: Проверка зафиксированных отчётов моделей (без датасетов)
         run: python ../tools/reproduce.py
+      - name: Durable scoring jobs — SQLite (opt-in, lease/fencing, loopback HTTP)
+        run: pytest -q tests/test_scoring_jobs.py
       - name: pytest (SQLite и общие счётчики Redis)
         env:
           TEST_RATE_LIMIT_REDIS_URL: redis://localhost:6379/0
@@ -46,6 +48,10 @@ jobs:
             sudo apt-get install -y postgresql-client-16
           fi
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Durable scoring jobs — PostgreSQL (opt-in, lease/fencing, loopback HTTP)
+        env:
+          CREDITDSS_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+        run: pytest -q tests/test_scoring_jobs.py
       - name: pytest (PostgreSQL)
         env:
           CREDITDSS_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
