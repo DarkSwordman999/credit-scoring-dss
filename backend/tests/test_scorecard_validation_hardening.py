@@ -52,12 +52,16 @@ def test_pd_valid_values_bitwise_identical():
         assert scorecard.pd_from_score(p, s) == historical
 
 
-def test_remote_invalid_input_never_falls_back(monkeypatch):
+def test_remote_invalid_input_never_falls_back(monkeypatch, client, login, session):
+    from factories import application_body
+    aid = client.post("/api/applications", json=application_body(), headers=login("officer")).json()["id"]
+    assert client.post(f"/api/applications/{aid}/register", headers=login("officer")).status_code == 200
     monkeypatch.setattr(scoring_client.get_settings(), "scoring_url", "http://scoring")
+    monkeypatch.setattr(scoring_client.get_settings(), "scoring_key", "test-key")
     monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(422))
     monkeypatch.setattr(scoring_client, "fallback", lambda *a: pytest.fail("unexpected fallback"))
     with pytest.raises(DomainError, match="Оценка недоступна") as err:
-        scoring_client.score(None, 1)
+        scoring_client.score(session, aid)
     assert err.value.status == 422
 
 

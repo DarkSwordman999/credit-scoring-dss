@@ -64,8 +64,16 @@ def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes:
     t0 = time.perf_counter()
     try:
         f = feat.build(dossier)
-        # Production feature construction yields JSON-compatible scalar values.
-        # Reject malformed numerical input before stop factors or policy evaluate it.
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError, KeyError):
+        raise DomainError("Оценка недоступна: некорректные входные данные или методика", 422) from None
+    return evaluate_features(f, dossier["product"], params, stop_factor_list, classes, matrix, started=t0)
+
+
+def evaluate_features(f: dict, product: dict, params: dict, stop_factor_list: list[dict],
+                      classes: list, matrix: list[dict], *, started=None) -> dict:
+    """Common calculation for both local scoring and the immutable transaction snapshot."""
+    t0 = time.perf_counter() if started is None else started
+    try:
         if any(isinstance(v, float) and not scorecard._finite_number(v) for v in f.values()):
             raise ValueError("nonfinite feature")
         if scorecard.validate(params):
@@ -75,7 +83,6 @@ def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes:
     hits = stopfactors.check(stop_factor_list, f)
     res = {"features": f, "pdn": f["pdn"], "stop_factors": hits, "pd": None, "score": None,
            "risk_class": None, "factors": []}
-    app, product = dossier["application"], dossier["product"]
     if hits:
         # ПР 5-6, A3: при срабатывании стоп-фактора сразу формируется отказ, переход к сохранению результата
         res.update({"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None,
@@ -93,7 +100,7 @@ def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes:
                     "factors": scorecard.explain(parts)})
         # Select the rule once; record the exact same row and class threshold used by computation.
         rule = _select_rule(cls, f["pdn"], matrix)
-        res.update(_recommend_from_rule(rule, float(app["amount"]), int(app["term_months"]), product))
+        res.update(_recommend_from_rule(rule, float(f["amount"]), int(f["term_months"]), product))
         res["policy_snapshot"] = {
             "schema": 1, "basis": "matrix" if rule is not None else "no_matching_rule",
             "risk_class": cls, "pd": pd, "pdn": f["pdn"],

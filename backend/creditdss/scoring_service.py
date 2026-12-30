@@ -1,12 +1,13 @@
 """Сервис скоринга (ПР 7-8, компонент scoring-service; А-1, И-2, Р-1).
 
-Отдельный процесс: принимает идентификатор заявки и возвращает PD, класс риска, ПДН, стоп-факторы и вклад
-факторов. Состояния не хранит — читает досье и опубликованную версию методики из БД, поэтому можно запускать
-несколько экземпляров за балансировщиком. Запуск: uvicorn creditdss.scoring_service:app --port 8001.
+Отдельный процесс: принимает versioned snapshot текущей транзакции либо ID уже зафиксированного
+досье и возвращает PD, класс риска, ПДН, стоп-факторы и вклад факторов. При snapshot чтения БД нет.
+Состояния не хранит, поэтому можно запускать несколько экземпляров за балансировщиком. Запуск: uvicorn creditdss.scoring_service:app --port 8001.
 Сервис рассчитан на внутреннюю сеть; CREDITDSS_SCORING_KEY задаёт ключ, без которого запросы отклоняются.
 """
 import asyncio
 import hmac
+import re
 import logging
 
 import anyio
@@ -14,12 +15,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__, db
 from .config import get_settings
 from .errors import DomainError
-from .services import scoring_client
+from .services import scoring_client, scoring_snapshot
 from .operational_logging import OperationalLoggingMiddleware, configure_logging, emit
 
 
@@ -40,7 +42,10 @@ app.add_middleware(OperationalLoggingMiddleware, component="scoring")
 
 
 class ScoreIn(BaseModel):
-    application_id: int
+    model_config = ConfigDict(extra="forbid", strict=True)
+    application_id: int = Field(gt=0)
+    snapshot: dict | None = None
+    snapshot_sha256: str | None = None
 
 
 class BatchScoreIn(BaseModel):
@@ -50,6 +55,11 @@ class BatchScoreIn(BaseModel):
 @app.exception_handler(DomainError)
 async def _domain(_, exc: DomainError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid(_, exc):
+    return JSONResponse(status_code=422, content={"detail": "Некорректный запрос скоринга"})
 
 
 def _authenticate(x_service_key: str) -> None:
@@ -66,7 +76,17 @@ def _evaluate(application_id: int) -> dict:
 @app.post("/score", summary="Оценить заявку: PD, класс риска, ПДН, факторы")
 def score(body: ScoreIn, x_service_key: str = Header(default="")):
     _authenticate(x_service_key)
-    return _evaluate(body.application_id)
+    if body.snapshot is None and body.snapshot_sha256 is None:
+        return _evaluate(body.application_id)
+    if not get_settings().scoring_key:
+        raise HTTPException(503, "Скоринг snapshot требует настроенного ключа сервиса")
+    if body.snapshot is None or body.snapshot_sha256 is None or not re.fullmatch(r"[a-f0-9]{64}", body.snapshot_sha256):
+        raise DomainError(scoring_snapshot.BAD_INPUT, 422)
+    snapshot = scoring_snapshot.Snapshot.from_payload(body.snapshot)
+    if (snapshot.payload()["application_id"] != body.application_id
+            or not hmac.compare_digest(snapshot.sha256, body.snapshot_sha256)):
+        raise DomainError(scoring_snapshot.BAD_INPUT, 422)
+    return scoring_snapshot.response(snapshot)
 
 
 @app.post("/score/batch", summary="Независимая оценка до 32 заявок")

@@ -3,17 +3,25 @@ from sqlalchemy.orm import Session
 
 from .. import appsettings
 from ..errors import DomainError, NotFound
-from ..models import (AbsData, Application, ConditionRule, CreditReport, ScoringModel, StopFactor,
+from ..models import (AbsData, Application, BkiRequest, ConditionRule, CreditReport, ScoringModel, StopFactor,
                       Verification)
 
 
-def build(db: Session, app_id: int) -> dict:
+def build(db: Session, app_id: int, *, require_complete: bool = False) -> dict:
     app = db.get(Application, app_id)
     if app is None:
         raise NotFound("Заявка не найдена")
     rep = db.query(CreditReport).filter_by(application_id=app.id).first()
     abs_ = db.query(AbsData).filter_by(application_id=app.id).first()
-    checks = {v.check: v.passed for v in db.query(Verification).filter_by(application_id=app.id).all()}
+    verification = db.query(Verification).filter_by(application_id=app.id).all()
+    checks = {v.check: v.passed for v in verification}
+    if require_complete:
+        request = db.query(BkiRequest).filter_by(application_id=app.id).first()
+        # Explicit "not found" report is valid; absence of a report is not.
+        if (rep is None or abs_ is None or request is None or request.status not in ("ok", "not_found")
+                or len(verification) != len(checks)
+                or not {"passport", "stoplist", "rosfin"}.issubset(checks)):
+            raise DomainError("Оценка недоступна: кредитное досье не сформировано полностью", 422)
     cl, emp, prod = app.client, app.employment, app.product
     return {
         "as_of": (app.registered_at or app.created_at).date().isoformat(),
@@ -24,7 +32,7 @@ def build(db: Session, app_id: int) -> dict:
         "employment": {"employment_type": emp.employment_type, "experience_months": emp.experience_months,
                        "income_confirmed": float(emp.income_confirmed)},
         "product": {"id": prod.id, "base_rate": prod.base_rate, "min_amount": float(prod.min_amount),
-                    "max_amount": float(prod.max_amount)},
+                    "max_amount": float(prod.max_amount), "min_term": prod.min_term, "max_term": prod.max_term},
         "report": None if rep is None else {
             "found": rep.found, "loans_count": rep.loans_count, "active_loans": rep.active_loans,
             "total_debt": float(rep.total_debt), "monthly_payments": float(rep.monthly_payments),

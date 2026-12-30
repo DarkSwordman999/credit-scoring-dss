@@ -125,6 +125,14 @@ jobs:
               u.urlopen(u.Request('http://localhost:8001/score', data=b'{\"application_id\": 1}', headers={'Content-Type': 'application/json'})); raise SystemExit('без ключа пропущен')
           except e.HTTPError as x:
               assert x.code == 401"
+      - name: Первичный скоринг uncommitted dossier через отдельный scoring-service
+        env:
+          DB_PASSWORD: ci
+          SECRET_KEY: ci
+          SCORING_KEY: ci
+        run: |
+          docker compose -f deploy/docker-compose.yml exec -T -e CREDITDSS_DISPOSABLE_SCORE_TEST=1 api \
+            python - < backend/tests_load/compose_primary_scoring.py
       - name: HTTPS через прокси Caddy (Б-1)
         env:
           DB_PASSWORD: ci
