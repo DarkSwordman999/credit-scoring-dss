@@ -172,7 +172,11 @@ def test_committee_queue_and_audit(server, page):
     login(page, server, "head")
     page.wait_for_selector("text=Кредитный комитет")
     page.click("text=Журнал аудита")
-    page.wait_for_selector("text=Записи журнала не изменяются")
+    page.wait_for_selector("text=Записи журнала защищены триггерами СУБД")
+    checkbox = page.get_by_role("checkbox", name="Полные данные")
+    assert checkbox.is_visible() and not checkbox.is_checked()
+    checkbox.check()
+    assert checkbox.is_checked()
 
 
 def test_admin(server, page):
