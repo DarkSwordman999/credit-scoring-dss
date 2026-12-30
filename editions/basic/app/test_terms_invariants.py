@@ -68,3 +68,11 @@ def test_existing_basic_database_migration_retains_rows(tmp_path):
     with db.connect(file) as s:
         row = s.execute("SELECT id,amount,status,recommendation_reason FROM applications").fetchone()
         assert tuple(row) == (1,10000.0,"rejected",None)
+
+
+def test_basic_direct_evaluation_invalid_request_fails_closed():
+    for patch in ({"term": 0}, {"term": 37}, {"term": 12.5}, {"amount": 10000}, {"amount": float("nan")}):
+        r = logic.evaluate(dict(ANKETA, **patch), PRODUCT)
+        assert r["recommendation"] == "reject" and r["recommendation_reason"]
+        assert r["rec_amount"] is r["rec_rate"] is r["pdn"] is r["pd"] is None
+        assert r["stop_factor"] is None

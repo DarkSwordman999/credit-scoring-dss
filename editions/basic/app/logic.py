@@ -1,7 +1,7 @@
 """Оценка заявки: стоп-факторы, ПДН, скоринговая карта, вероятность дефолта, класс риска, рекомендация."""
 from datetime import date
 
-from terms import choose_terms, validate_product
+from terms import choose_terms, validate_product, validate_terms
 
 # Скоринговая карта: для каждой характеристики — интервалы (от, до) и баллы. Больше баллов — ниже риск.
 SCORECARD = {
@@ -91,9 +91,9 @@ def evaluate(a: dict, product: dict) -> dict:
     """a — анкета: age, term, amount, income, experience, payments, max_dpd, current_dpd, inquiries, history_months.
     Возвращает оценку и рекомендацию."""
     normalized = dict(product, base_rate=product["rate"])
-    invalid = validate_product(normalized)
+    invalid = validate_product(normalized) or validate_terms(normalized, a["amount"], a["term"], product["rate"])
     if invalid:
-        # An invalid saved product is not a borrower stop factor. The caller must not persist a fabricated PDN.
+        # Invalid product/request terms are not a borrower stop factor. Do not invent a PDN.
         return {"pdn": None, "score": None, "pd": None, "risk_class": None, "factors": [],
                 "stop_factor": None, "recommendation": "reject", "rec_amount": None, "rec_rate": None,
                 "recommendation_reason": invalid}
