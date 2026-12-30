@@ -16,6 +16,7 @@ def test_preserve_conflict_and_reject_new_admissions(client, login, db_url):
     b = client.post("/api/applications", json=application_body(), headers=h).json()
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
+    cfg.attributes["allow_disposable_audit_chain_downgrade"] = True  # ephemeral fixture only
     command.downgrade(cfg, "0001")
     with db.engine().begin() as conn:
         old = conn.execute(select(Application.__table__).where(Application.id == a["id"])).mappings().one()
@@ -60,6 +61,7 @@ def test_upgrade_original_0003_schema(client, login, db_url):
     assert result.status_code == 200
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
+    cfg.attributes["allow_disposable_audit_chain_downgrade"] = True  # ephemeral fixture only
     command.downgrade(cfg, "0001")
     # Имитация схемы старой редакции 0002/0003: UNIQUE уже установлен.
     with db.engine().begin() as conn:

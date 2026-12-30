@@ -180,6 +180,22 @@ class Consent(Base):
     valid_until: Mapped[date] = mapped_column(Date)
 
 
+class PrivacyWithdrawalRequest(Base):
+    """Минимальная регистрация запроса на отзыв; не решение об удалении или обработке данных."""
+    __tablename__ = "privacy_withdrawal_requests"
+    __table_args__ = (
+        UniqueConstraint("application_id", "kind", name="uq_privacy_withdrawal_application_kind"),
+        CheckConstraint("kind IN ('pd', 'bki')", name="ck_privacy_withdrawal_kind"),
+        CheckConstraint("status = 'pending_review'", name="ck_privacy_withdrawal_pending"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), nullable=False)
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending_review")
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class Document(Base):
     """Копия документа клиента (PDF, JPG, PNG до 20 МБ, П-3)."""
     __tablename__ = "documents"
@@ -411,6 +427,7 @@ class AuditLog(Base):
     """Журнал аудита (С-18): пользователь, время, действие, объект, изменённые значения. Записи не изменяются —
     это обеспечивают триггеры БД (миграция 0001)."""
     __tablename__ = "audit_log"
+    __mapper_args__ = {"batch": False}  # chain lock/insert per audit event
     id: Mapped[int] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, server_default=func.current_timestamp(),
                                                  index=True)
@@ -420,6 +437,26 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(50), default="")
     entity_id: Mapped[str] = mapped_column(String(50), default="")
     changes: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AuditChainState(Base):
+    """Транзакционная вершина цепочки; исторические строки не переписываются."""
+    __tablename__ = "audit_chain_state"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_audit_chain_singleton"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    legacy_max_id: Mapped[int] = mapped_column(Integer)
+    legacy_count: Mapped[int] = mapped_column(Integer)
+    last_audit_id: Mapped[int] = mapped_column(Integer)
+    last_hash: Mapped[str] = mapped_column(String(64))
+    entry_count: Mapped[int] = mapped_column(Integer)
+
+
+class AuditChainEntry(Base):
+    """Связующая запись SHA-256 для каждого нового события аудита."""
+    __tablename__ = "audit_chain_entries"
+    audit_id: Mapped[int] = mapped_column(ForeignKey("audit_log.id"), primary_key=True)
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    record_hash: Mapped[str] = mapped_column(String(64))
 
 
 class IntegrationLog(Base):

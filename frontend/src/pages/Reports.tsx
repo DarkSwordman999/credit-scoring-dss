@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Button, Card, Col, DatePicker, Empty, Row, Select, Space, Statistic, Table, Typography } from "antd";
+import { Button, Card, Checkbox, Col, DatePicker, Empty, Row, Select, Space, Statistic, Table, Typography } from "antd";
 import { FileExcelOutlined, FilePdfOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { api, download } from "../api";
 import { dt, iso, num } from "../format";
 import { useAction } from "../hooks";
+import { useAuth } from "../auth";
 
 const KINDS = [
   { value: "applications", label: "Отчёт по заявкам" },
@@ -31,9 +32,11 @@ const cell = (v: any) => {
 export default function Reports() {
   const [kind, setKind] = useState("decisions");
   const [period, setPeriod] = useState<[Dayjs, Dayjs]>([dayjs().subtract(3, "month").startOf("month"), dayjs()]);
+  const { can } = useAuth();
+  const [fullData, setFullData] = useState(false);
   const [rep, setRep] = useState<Report | null>(null);
   const { busy, run } = useAction();
-  const params = { date_from: iso(period[0]), date_to: iso(period[1]) };
+  const params = { date_from: iso(period[0]), date_to: iso(period[1]), full_data: can("head") && fullData };
 
   const build = async () => {
     const r = await run(() => api.get<Report>(`/api/reports/${kind}`, params));
@@ -48,6 +51,9 @@ export default function Reports() {
           <Select value={kind} options={KINDS} style={{ width: 340 }} onChange={(v) => { setKind(v); setRep(null); }} />
           <DatePicker.RangePicker format="DD.MM.YYYY" allowClear={false} value={period}
                                   onChange={(v) => v && v[0] && v[1] && setPeriod([v[0], v[1]])} />
+          {can("head") && <Checkbox checked={fullData} onChange={(e) => { setFullData(e.target.checked); setRep(null); }}>
+            Полные данные (фиксируется в аудите)
+          </Checkbox>}
           <Button type="primary" loading={busy} onClick={build}>Сформировать</Button>
           <Button icon={<FileExcelOutlined />} onClick={() => run(() => download(`/api/reports/${kind}`, { ...params, format: "xlsx" }))}>
             XLSX

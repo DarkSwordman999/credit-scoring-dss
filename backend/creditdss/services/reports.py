@@ -90,7 +90,7 @@ def _decisions(db, start, end, rep, masked):
     decisions = (db.query(Decision).filter(Decision.created_at >= start, Decision.created_at <= end,
                                            Decision.outcome.in_(("approve", "approve_changed", "reject", "committee")))
                  .all())
-    users = {u.id: u.full_name for u in db.query(User).all()}
+    users = {u.id: (f"Сотрудник #{u.id}" if masked else u.full_name) for u in db.query(User).all()}
     rep["summary"] = [("Решений по заявкам", len(final)), ("Одобрено", len(approved)),
                       ("Уровень одобрения, %", _pct(len(approved), len(final))),
                       ("Передано на кредитный комитет", sum(1 for d in decisions if d.outcome == "committee"))]

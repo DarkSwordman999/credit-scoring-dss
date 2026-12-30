@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from .models import AuditLog, IntegrationLog, User
+from . import audit_chain  # noqa: F401 — install ORM append hooks
 
 
 def _plain(v):

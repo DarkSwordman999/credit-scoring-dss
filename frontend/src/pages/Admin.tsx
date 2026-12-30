@@ -6,6 +6,7 @@ import type { Dayjs } from "dayjs";
 import { api, download } from "../api";
 import { dt, iso, money } from "../format";
 import { useAction, useDictionaries, useLoad } from "../hooks";
+import { useAuth } from "../auth";
 
 /** Администрирование (П-12, П-13, Н-1). Руководителю отдела доступен только журнал аудита (only="audit"). */
 export default function Admin({ only }: { only?: "audit" }) {
@@ -128,21 +129,23 @@ function Settings() {
 }
 
 function Audit() {
+  const { can } = useAuth();
+  const [fullData, setFullData] = useState(false);
   const [period, setPeriod] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [login, setLogin] = useState("");
   const [action, setAction] = useState("");
   const [entity, setEntity] = useState("");
   const [page, setPage] = useState(1);
   const { run } = useAction();
-  const params = { date_from: iso(period?.[0]), date_to: iso(period?.[1]), login, action, entity };
+  const params = { date_from: iso(period?.[0]), date_to: iso(period?.[1]), login, action, entity, full_data: can("head") && fullData };
   const { data, loading, reload } = useLoad(
     () => api.get<{ total: number; items: any[] }>("/api/audit", { ...params, page, size: 100 }),
-    [period?.[0]?.valueOf(), period?.[1]?.valueOf(), login, action, entity, page],
+    [period?.[0]?.valueOf(), period?.[1]?.valueOf(), login, action, entity, page, fullData],
   );
   return (
     <>
       <Typography.Paragraph type="secondary">
-        Записи журнала не изменяются и не удаляются — это обеспечивает СУБД (С-18).
+        Записи журнала защищены триггерами СУБД. Значения изменений скрыты по умолчанию; полные данные доступны руководителю с записью в аудите.
       </Typography.Paragraph>
       <div className="toolbar">
         <DatePicker.RangePicker format="DD.MM.YYYY" value={period as any} onChange={(v) => { setPage(1); setPeriod(v as any); }} />
@@ -150,6 +153,9 @@ function Audit() {
         <Input.Search placeholder="Действие" allowClear style={{ width: 200 }} onSearch={(v) => { setPage(1); setAction(v.trim()); }} />
         <Input.Search placeholder="Номер объекта" allowClear style={{ width: 200 }} onSearch={(v) => { setPage(1); setEntity(v.trim()); }} />
         <Button icon={<ReloadOutlined />} onClick={() => reload()} />
+        {can("head") && <Checkbox checked={fullData} onChange={(e) => { setFullData(e.target.checked); setPage(1); }}>
+          Полные данные
+        </Checkbox>}
         <Button icon={<DownloadOutlined />} onClick={() => run(() => download("/api/audit", { ...params, xlsx: true }))}>XLSX</Button>
       </div>
       <Table rowKey="id" size="small" loading={loading} dataSource={data?.items || []}

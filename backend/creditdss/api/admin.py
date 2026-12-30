@@ -118,20 +118,30 @@ def _audit_query(db: Session, date_from, date_to, login, action, entity):
 @operations.get("/audit")
 @router.get("/audit", summary="Журнал аудита (С-18)")
 def audit_log(date_from: date | None = None, date_to: date | None = None, login: str = "", action: str = "",
-              entity: str = "", page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), xlsx_: bool = Query(False, alias="xlsx"),
+              entity: str = "", page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), xlsx_: bool = Query(False, alias="xlsx"), full_data: bool = False,
               user: User = Depends(require("admin", "head")), db: Session = Depends(get_db)):
+    if full_data and user.role != "head":
+        raise DomainError("Полный журнал доступен только руководителю", status=403)
     q = _audit_query(db, date_from, date_to, login, action, entity)
     if xlsx_:
         rows = [[r.created_at, r.user_login, r.action, r.entity, r.entity_id,
-                 "; ".join(f"{k}: {v}" for k, v in (r.changes or {}).items())] for r in q.limit(50000).all()]
+                 ("; ".join(f"{k}: {v}" for k, v in (r.changes or {}).items()) if full_data else "***")]
+                for r in q.limit(50000).all()]
         data = xlsx.build("Журнал аудита", ["Время", "Пользователь", "Действие", "Объект", "Номер", "Изменения"], rows,
                           [("Период", f"{date_from or '…'} — {date_to or '…'}")], sheet="Журнал")
+        audit.log(db, user, "Выгрузка полного журнала аудита" if full_data else "Выгрузка маскированного журнала аудита",
+                  "report", "audit", {"полные данные": [None, full_data]})
+        db.commit()
         return xlsx.response(data, "Журнал аудита.xlsx")
     total = q.count()
     items = q.offset((max(page, 1) - 1) * size).limit(size).all()
+    if full_data:
+        audit.log(db, user, "Просмотр полного журнала аудита", "report", "audit", {"полные данные": [None, True]})
+        db.commit()
     return {"total": total, "items": [{"id": r.id, "created_at": r.created_at, "user": r.user_login,
                                        "action": r.action, "entity": r.entity, "entity_id": r.entity_id,
-                                       "changes": r.changes} for r in items]}
+                                       "changes": r.changes if full_data else ({"скрыто": "***"} if r.changes else {})}
+                                      for r in items]}
 
 
 @operations.get("/integration-log")

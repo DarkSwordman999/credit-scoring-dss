@@ -20,7 +20,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
 from ..models import (MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application, ApplicationRequest, AuditLog, BkiRequest,
-                      Client, Consent, CreditReport, Decision, Document, Loan, Notification, ScoringResult, User,
+                      Client, Consent, CreditReport, Decision, Document, Loan, Notification, PrivacyWithdrawalRequest, ScoringResult, User,
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
@@ -89,6 +89,11 @@ class ConsentIn(InputModel):
     valid_until: date
 
 
+class PrivacyWithdrawalIn(InputModel):
+    kind: Literal["pd", "bki"]
+    identity_verified: bool = False
+
+
 class ApplicationIn(InputModel):
     client: ClientIn
     employment: EmploymentIn
@@ -150,6 +155,9 @@ def actions(user: User, app: Application) -> list[str]:
 
 def _list_item(app: Application, sr: ScoringResult | None, masked: bool, decisions: list[Decision] | None = None,
                loan: Loan | None = None) -> dict:
+    summary = svc.decision_summary(app, sr, decisions or [])
+    if masked and summary["reason"]:
+        summary["reason"] = "***"
     return {"id": app.id, "number": app.number, "created_at": app.created_at, "status": app.status,
             "status_name": STATUSES[app.status], "client_id": app.client_id, "client": _client_name(app.client, masked),
             "product": app.product.name, "amount": float(app.amount), "term_months": app.term_months,
@@ -158,7 +166,7 @@ def _list_item(app: Application, sr: ScoringResult | None, masked: bool, decisio
             "pdn": sr.pdn if sr else None, "recommendation": sr.recommendation if sr else None,
             "officer": app.officer.full_name if app.officer else "", "decided_at": app.decided_at,
             "loan_status": loan.status if loan else None,
-            **svc.decision_summary(app, sr, decisions or [])}
+            **summary}
 
 
 def latest_by_app(db: Session, apps: list[Application]) -> tuple[dict, dict, dict]:
@@ -191,8 +199,11 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
     if status:
         query = query.filter(Application.status.in_(status))
     if q.strip():
-        query = query.filter(or_(Application.number.icontains(q.strip(), autoescape=True), Client.last_name.icontains(q.strip(), autoescape=True),
-                                 Client.passport_number == q.strip()))
+        if _mask(user):
+            query = query.filter(Application.number.icontains(q.strip(), autoescape=True))
+        else:
+            query = query.filter(or_(Application.number.icontains(q.strip(), autoescape=True), Client.last_name.icontains(q.strip(), autoescape=True),
+                                     Client.passport_number == q.strip()))
     if date_from:
         query = query.filter(Application.created_at >= datetime.combine(date_from, datetime.min.time()))
     if date_to:
@@ -235,6 +246,7 @@ def _client_out(c: Client, masked: bool) -> dict:
     if masked:
         d.update({"last_name": c.last_name[:1] + "***", "first_name": c.first_name[:1] + ".",
                   "middle_name": (c.middle_name or " ")[:1] + ".", "passport_number": "******",
+                  "passport_series": "****", "passport_issued": None,
                   "reg_address": "***", "phone": "***", "email": "***",
                   "birth_date": date(c.birth_date.year, 1, 1)})
     return d
@@ -254,18 +266,20 @@ def card(db: Session, app: Application, user: User) -> dict:
         "created_at": app.created_at, "registered_at": app.registered_at, "decided_at": app.decided_at,
         "officer": app.officer.full_name if app.officer else "",
         "client": _client_out(app.client, masked),
-        "employment": {"employment_type": emp.employment_type, "employer": emp.employer, "position": emp.position,
+        "employment": {"employment_type": emp.employment_type, "employer": "***" if masked else emp.employer, "position": "***" if masked else emp.position,
                        "experience_months": emp.experience_months, "income_confirmed": float(emp.income_confirmed)},
         "application": {"product_id": prod.id, "product": prod.name, "amount": float(app.amount),
-                        "term_months": app.term_months, "purpose": app.purpose, "channel": app.channel,
+                        "term_months": app.term_months, "purpose": "***" if masked else app.purpose, "channel": app.channel,
                         "marital_status": app.marital_status, "dependents": app.dependents,
                         "education": app.education, "housing": app.housing, "base_rate": prod.base_rate},
+        "privacy_requests_pending": [{"kind": r.kind, "status": r.status, "recorded_at": r.recorded_at}
+                                     for r in db.query(PrivacyWithdrawalRequest).filter_by(application_id=app.id).all()],
         "consents": [{"kind": c.kind, "signed_at": c.signed_at, "valid_until": c.valid_until}
                      for c in db.query(Consent).filter_by(application_id=app.id).all()],
-        "documents": [{"id": d.id, "kind": d.kind, "filename": d.filename, "size": d.size, "uploaded_at": d.uploaded_at}
+        "documents": [{"id": d.id, "kind": d.kind, "filename": "***" if masked else d.filename, "size": d.size, "uploaded_at": d.uploaded_at}
                       for d in db.query(Document).filter_by(application_id=app.id).order_by(Document.id).all()],
         "collection": None if req is None else {"status": req.status, "attempts": req.attempts,
-                                                "next_attempt_at": req.next_attempt_at, "message": req.message},
+                                                "next_attempt_at": req.next_attempt_at, "message": "***" if masked else req.message},
         "credit_report": None if rep is None else {
             "found": rep.found, "received_at": rep.received_at, "loans_count": rep.loans_count,
             "active_loans": rep.active_loans, "total_debt": float(rep.total_debt),
@@ -277,7 +291,7 @@ def card(db: Session, app: Application, user: User) -> dict:
             "salary_project": abs_.salary_project, "salary_avg": float(abs_.salary_avg),
             "accounts_count": abs_.accounts_count, "deposits_balance": float(abs_.deposits_balance),
             "bank_loans_count": abs_.bank_loans_count, "bank_monthly_payments": float(abs_.bank_monthly_payments)},
-        "verifications": [{"check": v.check, "passed": v.passed, "message": v.message}
+        "verifications": [{"check": v.check, "passed": v.passed, "message": "***" if masked else v.message}
                           for v in db.query(Verification).filter_by(application_id=app.id).all()],
         "scoring": None if sr is None else _scoring_out(sr),
         "scoring_history": [{"id": s.id, "created_at": s.created_at, "pd": s.pd, "risk_class": s.risk_class,
@@ -285,12 +299,12 @@ def card(db: Session, app: Application, user: User) -> dict:
                              "fallback": s.fallback} for s in scorings],
         "decisions": [{"id": d.id, "stage": d.stage, "outcome": d.outcome, "recommendation": d.recommendation,
                        "amount": float(d.amount) if d.amount is not None else None, "term_months": d.term_months,
-                       "rate": d.rate, "comment": d.comment, "created_at": d.created_at, "user": d.user.full_name}
+                       "rate": d.rate, "comment": "***" if masked else d.comment, "created_at": d.created_at, "user": d.user.full_name}
                       for d in db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()],
         "loan": None if loan is None else {"contract_number": loan.contract_number, "issued_at": loan.issued_at,
                                            "amount": float(loan.amount), "term_months": loan.term_months,
                                            "rate": loan.rate, "status": loan.status, "max_dpd_12m": loan.max_dpd_12m, "outcome_observed_through": loan.outcome_observed_through},
-        "notifications": [{"channel": n.channel, "recipient": "***" if masked else n.recipient, "text": n.text,
+        "notifications": [{"channel": n.channel, "recipient": "***" if masked else n.recipient, "text": "***" if masked else n.text,
                            "created_at": n.created_at}
                           for n in db.query(Notification).filter_by(application_id=app.id).all()],
         "refusal_reasons": svc.refusal_reasons(db, app.id) if app.status == "rejected" else [],
@@ -338,6 +352,26 @@ def create(body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Dep
 @router.get("/{app_id}", summary="Карточка заявки: досье, оценка, факторы, решения")
 def get_card(app_id: int, user: User = Depends(VIEW), db: Session = Depends(get_db)):
     return card(db, _get(db, app_id, user), user)
+
+
+@router.post("/{app_id}/privacy-withdrawal-request", summary="Зарегистрировать запрос на отзыв согласия (ожидает рассмотрения)")
+def privacy_withdrawal_request(app_id: int, body: PrivacyWithdrawalIn, user: User = Depends(require("head")),
+                               db: Session = Depends(get_db)):
+    """Не отзыв согласия и не удаление данных: только регистрация подтверждённого запроса."""
+    if not body.identity_verified:
+        raise DomainError("Сначала проверьте полномочия заявителя через доверенный канал")
+    app = _get(db, app_id, user)
+    db.refresh(app, with_for_update=True)
+    request = db.query(PrivacyWithdrawalRequest).filter_by(application_id=app.id, kind=body.kind).one_or_none()
+    if request is None:
+        request = PrivacyWithdrawalRequest(application_id=app.id, recorded_by=user.id, kind=body.kind)
+        db.add(request)
+        db.flush()
+        audit.log(db, user, "Зарегистрирован запрос на отзыв согласия", "privacy_request", request.id,
+                  {"заявка": [None, app.id], "вид": [None, body.kind], "статус": [None, "pending_review"]})
+        db.commit()
+    return {"id": request.id, "kind": request.kind, "status": request.status, "recorded_at": request.recorded_at,
+            "notice": "Ожидает рассмотрения ответственным. Согласие и данные не изменены; автоматического удаления нет."}
 
 
 @router.put("/{app_id}", summary="Изменить черновик заявки")

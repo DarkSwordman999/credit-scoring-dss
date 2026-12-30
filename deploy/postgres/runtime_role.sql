@@ -10,6 +10,9 @@ GRANT USAGE ON SCHEMA public TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"runtime_role";
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"runtime_role";
 REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM :"runtime_role";
+REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_chain_entries FROM :"runtime_role";
+REVOKE INSERT, DELETE, TRUNCATE, UPDATE ON public.audit_chain_state FROM :"runtime_role";
+GRANT UPDATE (last_audit_id, last_hash, entry_count) ON public.audit_chain_state TO :"runtime_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"runtime_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public

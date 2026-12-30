@@ -23,7 +23,7 @@ def _age(born: date, on: date | None = None) -> int:
 
 
 def _passport(c: Client, masked: bool) -> str:
-    return f"{c.passport_series} ******" if masked else f"{c.passport_series} {c.passport_number}"
+    return "**** ******" if masked else f"{c.passport_series} {c.passport_number}"
 
 
 @router.get("", summary="Список заёмщиков с числом заявок и кредитов")
@@ -47,8 +47,12 @@ def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, p
     if user.role == "credit_officer":
         query = query.filter(apps.c.apps > 0)
     if q.strip():
-        query = query.filter(or_(Client.last_name.icontains(q.strip(), autoescape=True), Client.first_name.icontains(q.strip(), autoescape=True),
-                                 Client.passport_number == q.strip(), Client.phone.icontains(q.strip(), autoescape=True)))
+        if _mask(user):
+            # A masked role must not infer exact personal fields using count queries.
+            query = query.filter(Client.id == (int(q.strip()) if q.strip().isdigit() and len(q.strip()) <= 9 else -1))
+        else:
+            query = query.filter(or_(Client.last_name.icontains(q.strip(), autoescape=True), Client.first_name.icontains(q.strip(), autoescape=True),
+                                     Client.passport_number == q.strip(), Client.phone.icontains(q.strip(), autoescape=True)))
     if with_loans:
         query = query.filter(loans.c.loans > 0)
     if overdue:
@@ -59,7 +63,7 @@ def list_clients(q: str = "", with_loans: bool = False, overdue: bool = False, p
     masked = _mask(user)
     items = []
     for c, n_apps, rej, appr, last_at, n_loans, active, active_amount, defaults, max_dpd in rows:
-        items.append({"id": c.id, "full_name": _client_name(c, masked), "birth_date": c.birth_date,
+        items.append({"id": c.id, "full_name": _client_name(c, masked), "birth_date": date(c.birth_date.year, 1, 1) if masked else c.birth_date,
                       "age": _age(c.birth_date), "passport": _passport(c, masked),
                       "phone": "***" if masked else c.phone, "applications": n_apps or 0,
                       "approved": appr or 0, "rejected": rej or 0, "last_application_at": last_at,
@@ -102,7 +106,7 @@ def client_card(client_id: int, user: User = Depends(VIEW), db: Session = Depend
         "employment": None if emp is None else {
             "employment_type": emp.employment_type, "employment_name": emp_types.get(emp.employment_type,
                                                                                    emp.employment_type),
-            "employer": emp.employer, "position": emp.position, "experience_months": emp.experience_months,
+            "employer": "***" if masked else emp.employer, "position": "***" if masked else emp.position, "experience_months": emp.experience_months,
             "income_confirmed": float(emp.income_confirmed)},
         "credit_report": None if rep is None else {
             "received_at": rep.received_at, "found": rep.found, "loans_count": rep.loans_count,

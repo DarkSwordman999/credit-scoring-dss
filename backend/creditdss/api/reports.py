@@ -21,16 +21,21 @@ def kinds(user: User = Depends(require("head", "risk_analyst"))):
 
 
 @router.get("/{kind}", summary="Сформировать отчёт; format=xlsx или pdf — выгрузка в файл")
-def report(kind: str, date_from: date, date_to: date, format: Literal["json", "xlsx", "pdf"] = "json",
+def report(kind: str, date_from: date, date_to: date, format: Literal["json", "xlsx", "pdf"] = "json", full_data: bool = False,
            user: User = Depends(require("head", "risk_analyst")), db: Session = Depends(get_db_long)):
     if date_to < date_from or (date_to - date_from).days > 1096:
         raise DomainError("Период отчёта: не более трёх лет", status=422)
-    rep = reports.build(db, kind, date_from, date_to, masked=user.role == "risk_analyst")
+    if full_data and user.role != "head":
+        raise DomainError("Полный отчёт доступен только руководителю", status=403)
+    rep = reports.build(db, kind, date_from, date_to, masked=not full_data)
+    rep["meta"].append(("Режим данных", "полный" if full_data else "маскированный"))
+    if format != "json" or full_data:
+        action = "Доступ к полному отчёту" if full_data else "Выгрузка маскированного отчёта"
+        audit.log(db, user, f"{action} «{rep['title']}» ({format.upper()})", "report", kind,
+                  {"период": [None, f"{date_from} — {date_to}"], "полные данные": [None, full_data]})
+        db.commit()
     if format == "json":
         return rep
-    audit.log(db, user, f"Выгрузка отчёта «{rep['title']}» в {format.upper()}", "report", kind,
-              {"период": [None, f"{date_from} — {date_to}"]})
-    db.commit()
     name = f"{rep['title']} {date_from:%d.%m.%Y}-{date_to:%d.%m.%Y}"
     if format == "xlsx":
         return xlsx.response(xlsx.build_tables(rep["title"], rep["meta"], rep["summary"], rep["tables"]), name + ".xlsx")

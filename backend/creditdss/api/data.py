@@ -31,6 +31,11 @@ PII = {
     "employments": {"employer", "position"},
     "integration_log": {"message"},
     "audit_log": {"changes"},
+    "applications": {"purpose"},
+    "decisions": {"comment"},
+    "bki_requests": {"message"},
+    "verifications": {"message"},
+
 }
 
 
@@ -38,7 +43,7 @@ def _tables() -> dict:
     out = {}
     for mapper in Base.registry.mappers:
         t = mapper.local_table
-        if t.name == "application_requests":
+        if t.name in {"application_requests", "audit_chain_state", "audit_chain_entries", "privacy_withdrawal_requests"}:
             continue
         doc = (mapper.class_.__doc__ or "").strip().split("\n")[0]
         out[t.name] = {"table": t, "title": doc}

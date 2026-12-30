@@ -210,7 +210,11 @@ def _sl_out(e: StopListEntry) -> dict:
 @router.get("/stoplist")
 def stoplist(user: User = Depends(require("admin", "risk_analyst", "underwriter", "head")),
              db: Session = Depends(get_db)):
-    return [_sl_out(e) for e in db.query(StopListEntry).order_by(StopListEntry.id.desc()).all()]
+    rows = [_sl_out(e) for e in db.query(StopListEntry).order_by(StopListEntry.id.desc()).all()]
+    if user.role == "risk_analyst":
+        for row in rows:
+            row.update(passport_series="****", passport_number="******", full_name="***", birth_date=None, reason="***")
+    return rows
 
 
 @router.post("/stoplist")

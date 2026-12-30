@@ -115,6 +115,19 @@ def cmd_monitor(args) -> None:
         print(f"{rep.period}: PSI {rep.psi}, Gini {rep.gini}; оповещения: {'; '.join(rep.alerts) or 'нет'}")
 
 
+def cmd_verify_audit(args) -> None:
+    import json
+    from . import db, audit_chain
+    try:
+        with db.engine().connect() as conn:
+            result = audit_chain.verify(conn, anchor_count=args.anchor_count, anchor_sha256=args.anchor_sha256)
+    except ValueError:
+        raise SystemExit("Некорректная внешняя контрольная точка (данные не выводятся)") from None
+    print(json.dumps(result, sort_keys=True))
+    if not result["valid"]:
+        raise SystemExit(1)
+
+
 def _safe_url() -> str:
     from .config import get_settings
     url = get_settings().db_url
@@ -164,6 +177,11 @@ def main(argv: list[str] | None = None) -> None:
     a = sub.add_parser("monitor", help="рассчитать мониторинг методики за месяц")
     a.add_argument("period", nargs="?", help="ГГГГ-ММ, по умолчанию прошлый месяц")
     a.set_defaults(func=cmd_monitor)
+
+    a = sub.add_parser("verify-audit", help="проверить цепочку новых событий без вывода ПДн")
+    a.add_argument("--anchor-count", type=int, help="число событий на внешней контрольной точке")
+    a.add_argument("--anchor-sha256", help="независимо сохранённый head_sha256 контрольной точки")
+    a.set_defaults(func=cmd_verify_audit)
 
     args = p.parse_args(argv)
     args.func(args)

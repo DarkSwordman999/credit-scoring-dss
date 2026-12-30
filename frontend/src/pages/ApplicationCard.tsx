@@ -107,6 +107,12 @@ export default function ApplicationCard() {
                description={[...c.decisions].reverse().find((x: any) => x.outcome === "docs")?.comment} />
       )}
 
+      {!!c.privacy_requests_pending?.length && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+          message="Запрос на отзыв согласия ожидает рассмотрения"
+          description="Обратитесь к ответственному за ПДн. Регистрация запроса не является выполненным отзывом или удалением данных." />
+      )}
+
       <div className="card-grid">
         <div>
           <Card title="Клиент и кредит" size="small" style={{ marginBottom: 16 }}>
@@ -151,6 +157,24 @@ export default function ApplicationCard() {
                 );
               })}
             </Space>
+            {user?.role === "head" && (
+              <Space wrap style={{ marginTop: 8 }}>
+                {["pd", "bki"].filter(k => !c.privacy_requests_pending?.some((r: any) => r.kind === k)).map(k =>
+                  <Popconfirm key={k}
+                    title="Полномочия заявителя проверены через доверенный канал?"
+                    description="Будет зарегистрирован запрос, но согласие и данные не изменятся."
+                    okText="Зарегистрировать"
+                    onConfirm={async () => {
+                      const result = await run(() => api.post(`/api/applications/${id}/privacy-withdrawal-request`, {
+                        kind: k, identity_verified: true
+                      }), "Запрос зарегистрирован, ожидает рассмотрения");
+                      if (result) setData(await api.get(`/api/applications/${id}`));
+                    }}>
+                    <Button size="small">Запрос отзыва {k === "pd" ? "ПДн" : "БКИ"}</Button>
+                  </Popconfirm>
+                )}
+              </Space>
+            )}
           </Card>
 
           <Dossier c={c} />

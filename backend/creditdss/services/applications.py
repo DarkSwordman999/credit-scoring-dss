@@ -512,7 +512,7 @@ def notify_client(db: Session, app: Application, d: Decision) -> Notification:
     channel, recipient = ("sms", cl.phone) if cl.phone else ("email", cl.email)
     n = Notification(application_id=app.id, channel=channel, recipient=recipient, text=text, status="sent")
     db.add(n)
-    audit.integration(db, "notify", f"{app.number}: уведомление клиенту ({channel} {recipient})")
+    audit.integration(db, "notify", f"{app.number}: уведомление клиенту ({channel})")
     return n
 
 
