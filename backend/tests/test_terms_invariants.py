@@ -123,11 +123,11 @@ def test_registration_persists_reason_and_preserves_authorized_override(client, 
     assert sc["recommendation"] == "reject" and sc["rec_amount"] is None
     assert sc["policy_snapshot"]["terms_rejection_reason"]
     denied = client.post(f"/api/applications/{created['id']}/decision", headers=login("underwriter"),
-                         json={"outcome":"approve", "amount":10000, "term_months":12, "rate":10,
+                         json={"reviewed_scoring_id": sc["id"], "outcome":"approve", "amount":10000, "term_months":12, "rate":10,
                                "comment":"Обоснование ручного рассмотрения заявки в пределах установленной политики"})
     assert denied.status_code == 400
     # Non-grid manual override remains allowed if the actual product terms are valid and a reason is recorded.
     approved = client.post(f"/api/applications/{created['id']}/decision", headers=login("underwriter"),
-                           json={"outcome":"approve", "amount":10500, "term_months":12, "rate":10,
+                           json={"reviewed_scoring_id": sc["id"], "outcome":"approve", "amount":10500, "term_months":12, "rate":10,
                                  "comment":"Обоснование ручного рассмотрения заявки в пределах установленной политики"})
     assert approved.status_code == 200, approved.text

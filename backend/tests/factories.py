@@ -28,3 +28,11 @@ def application_body(**over) -> dict:
         else:
             body[section].update(values)
     return body
+
+
+def register_current(client, app_id, *, headers):
+    """Simulate a user who reads the current draft before registering it."""
+    card = client.get(f"/api/applications/{app_id}", headers=headers).json()
+    revision = card["revision_id"]
+    return client.post(f"/api/applications/{app_id}/register", headers=headers,
+                       params={"expected_revision_id": revision} if revision else {})

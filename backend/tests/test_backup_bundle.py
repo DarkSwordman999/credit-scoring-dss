@@ -13,7 +13,7 @@ from creditdss.config import get_settings
 from creditdss.errors import DomainError
 from creditdss.services import backup_bundle as bundle
 from conftest import PG, _pg_exec, _pg_url
-from factories import application_body
+from factories import application_body, register_current
 
 CONTENT = b"%PDF-1.4\ncontrolled attachment fixture\n%%EOF\n"
 
@@ -31,11 +31,11 @@ def attachment(client, login, session, monkeypatch):
     r = client.post(f"/api/applications/{app['id']}/documents", headers=login("officer"),
                     data={"kind": "fixture"}, files={"file": ("fixture.pdf", CONTENT, "application/pdf")})
     assert r.status_code == 200, r.text
-    r = client.post(f"/api/applications/{app['id']}/register", headers=login("officer"))
+    r = register_current(client, app['id'], headers=login("officer"))
     assert r.status_code == 200 and r.json()["status"] == "review", r.text
     sc = r.json()["scoring"]
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": "approve", "amount": sc["rec_amount"], "term_months": sc["rec_term"], "rate": sc["rec_rate"]})
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "approve", "amount": sc["rec_amount"], "term_months": sc["rec_term"], "rate": sc["rec_rate"]})
     assert r.status_code == 200 and r.json()["status"] == "approved", r.text
     row = session.execute(text("SELECT id, stored_name, size FROM documents")).one()
     return app, row

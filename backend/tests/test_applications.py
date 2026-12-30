@@ -29,7 +29,9 @@ def create(api, login, **over):
 
 
 def register(client, login, app_id):
-    return client.post(f"/api/applications/{app_id}/register", headers=login("officer"))
+    card = client.get(f"/api/applications/{app_id}", headers=login("officer")).json()
+    return client.post(f"/api/applications/{app_id}/register", headers=login("officer"),
+                       params={"expected_revision_id": card["revision_id"]} if card["revision_id"] else {})
 
 
 def test_full_cycle_approve_and_issue(client, login, session):
@@ -49,7 +51,7 @@ def test_full_cycle_approve_and_issue(client, login, session):
     uw = client.get(f"/api/applications/{app['id']}", headers=login("underwriter")).json()
     assert "decide" in uw["actions"]
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": "approve", "amount": sc["rec_amount"], "term_months": sc["rec_term"],
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "approve", "amount": sc["rec_amount"], "term_months": sc["rec_term"],
                           "rate": sc["rec_rate"]})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "approved"
@@ -175,14 +177,14 @@ def test_decision_differs_requires_comment(client, login):
     app = create(client, login)
     sc = register(client, login, app["id"]).json()["scoring"]
     url = f"/api/applications/{app['id']}/decision"
-    r = client.post(url, headers=login("underwriter"), json={"outcome": "reject", "comment": "коротко"})
+    r = client.post(url, headers=login("underwriter"), json={"reviewed_scoring_id": sc["id"], "outcome": "reject", "comment": "коротко"})
     assert r.status_code == 400 and "С-11" in r.json()["detail"]
     r = client.post(url, headers=login("underwriter"),
-                    json={"outcome": "approve", "amount": sc["rec_amount"], "term_months": 36,
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "approve", "amount": sc["rec_amount"], "term_months": 36,
                           "rate": sc["rec_rate"] - 3, "comment": "мало"})
     assert r.status_code == 400
     r = client.post(url, headers=login("underwriter"),
-                    json={"outcome": "reject", "comment": "Клиент не подтвердил место работы по телефону"})
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "reject", "comment": "Клиент не подтвердил место работы по телефону"})
     assert r.status_code == 200 and r.json()["status"] == "rejected"
     assert r.json()["refusal_reasons"] is not None
 
@@ -194,13 +196,13 @@ def test_over_limit_goes_to_committee(client, login, session):
     amount = sc["rec_amount"]
     assert amount > 500000
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": sc["recommendation"], "amount": amount, "term_months": 60, "rate": sc["rec_rate"]})
+                    json={"reviewed_scoring_id": sc["id"], "outcome": sc["recommendation"], "amount": amount, "term_months": 60, "rate": sc["rec_rate"]})
     assert r.json()["status"] == "committee"
     # андеррайтер больше не решает, решает руководитель
     assert client.post(f"/api/applications/{app['id']}/committee", headers=login("underwriter"),
                        json={"outcome": "approve"}).status_code == 403
     r = client.post(f"/api/applications/{app['id']}/committee", headers=login("head"),
-                    json={"outcome": sc["recommendation"], "amount": amount, "term_months": 60,
+                    json={"reviewed_scoring_id": sc["id"], "outcome": sc["recommendation"], "amount": amount, "term_months": 60,
                           "rate": sc["rec_rate"]})
     assert r.status_code == 200 and r.json()["status"] == "approved"
     stages = [d["stage"] for d in r.json()["decisions"]]
@@ -218,7 +220,7 @@ def test_stop_factor_reject_reason_for_client(client, login, session):
     app = create(client, login, client={"birth_date": (date.today() - timedelta(days=19 * 366)).isoformat()})
     sc = register(client, login, app["id"]).json()["scoring"]
     assert sc["recommendation"] == "reject" and sc["stop_factors"][0]["code"] == "SF01"
-    r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"), json={"outcome": "reject"})
+    r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"), json={"reviewed_scoring_id": sc["id"], "outcome": "reject"})
     assert r.json()["status"] == "rejected"
     n = session.query(Notification).filter_by(application_id=app["id"]).one()
     assert "возраст" not in n.text.lower()
@@ -241,9 +243,9 @@ def test_documents_and_request_docs(client, login):
     dl = client.get(f"/api/applications/{app['id']}/documents/{doc_id}", headers=login("underwriter"))
     assert dl.status_code == 200 and dl.content == b"%PDF-1.4 test"
 
-    register(client, login, app["id"])
+    sc = register(client, login, app["id"]).json()["scoring"]
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": "docs", "comment": "Справка 2-НДФЛ за 6 месяцев"})
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "docs", "comment": "Справка 2-НДФЛ за 6 месяцев"})
     assert r.json()["status"] == "docs_required"
     r = client.post(f"/api/applications/{app['id']}/documents", headers=login("officer"), data={"kind": "справка"},
                     files={"file": ("справка.png", b"\x89PNG\r\n\x1a\n", "image/png")})
@@ -266,6 +268,7 @@ def test_roles(client, login):
 def test_edit_only_draft(client, login):
     app = create(client, login)
     body = application_body(application={"amount": 400000})
+    body["expected_revision_id"] = app["revision_id"]
     r = client.put(f"/api/applications/{app['id']}", json=body, headers=login("officer"))
     assert r.status_code == 200 and r.json()["application"]["amount"] == 400000
     register(client, login, app["id"])
@@ -347,7 +350,7 @@ def test_active_duplicate_and_new_after_final(client, login, session):
     assert session.query(Application).count() == 1
     assert session.query(Employment).count() == 1
     assert session.query(Client).count() == 1
-    assert client.put(f"/api/applications/{first['id']}", json=body, headers=h).status_code == 200
+    assert client.put(f"/api/applications/{first['id']}", json={**body, "expected_revision_id": first["revision_id"]}, headers=h).status_code == 200
     assert client.post(f"/api/applications/{first['id']}/refuse", json={"comment": "Клиент отменил черновик"}, headers=h).status_code == 200
     second = client.post("/api/applications", json=body, headers=h)
     assert second.status_code == 200
@@ -381,7 +384,7 @@ def test_draft_reassignment_rejected_and_index_enforced(client, login, session):
     body1, body2 = application_body(), application_body()
     a = client.post("/api/applications", json=body1, headers=h).json()
     b = client.post("/api/applications", json=body2, headers=h).json()
-    assert client.put(f"/api/applications/{b['id']}", json=body1, headers=h).status_code == 409
+    assert client.put(f"/api/applications/{b['id']}", json={**body1, "expected_revision_id": b["revision_id"]}, headers=h).status_code == 409
     session.expire_all()
     first, second = session.get(Application, a["id"]), session.get(Application, b["id"])
     assert first.client_id != second.client_id
@@ -398,13 +401,15 @@ def test_concurrent_final_decision_only_one_notification(client, login, session)
     from threading import Barrier
     from creditdss.models import Decision
     app = create(client, login)
-    assert register(client, login, app["id"]).status_code == 200
+    registered = register(client, login, app["id"])
+    assert registered.status_code == 200
+    sc = registered.json()["scoring"]
     h = login("underwriter")
     gate = Barrier(2)
     def decide(_):
         gate.wait(timeout=10)
         return client.post(f"/api/applications/{app['id']}/decision", headers=h,
-                           json={"outcome":"reject", "comment":"Решение зафиксировано после проверки документов"})
+                           json={"reviewed_scoring_id": sc["id"], "outcome":"reject", "comment":"Решение зафиксировано после проверки документов"})
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(decide, range(2)))
     assert sorted(r.status_code for r in results) == [200, 409]
@@ -485,6 +490,6 @@ def test_authority_limit_inclusive(client, login, amount, status):
     sc = register(client, login, app["id"]).json()["scoring"]
     assert sc["recommendation"] != "reject"
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": "approve_changed", "amount": amount, "term_months": 60,
+                    json={"reviewed_scoring_id": sc["id"], "outcome": "approve_changed", "amount": amount, "term_months": 60,
                           "rate": sc["rec_rate"], "comment": "Обоснование изменения условий для проверки границы полномочий"})
     assert r.status_code == 200 and r.json()["status"] == status, r.text

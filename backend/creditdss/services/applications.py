@@ -15,7 +15,7 @@ from ..errors import Conflict, DomainError
 from ..models import (FINAL_STATUSES, RECOMMENDATIONS, STATUSES, AbsData, Application, BkiRequest, Client, Consent, CreditReport,
                       Decision, Employment, Loan, Notification, Product, ScoringResult, StopListEntry, User,
                       Verification)
-from . import integration, scoring_client
+from . import integration, scoring_client, history
 from .privacy_events import REFUSAL_REASONS
 
 PASSPORT_SERIES = re.compile(r"^\d{4}$")
@@ -83,6 +83,7 @@ def create_draft(db: Session, user: User, data: dict) -> Application:
     db.add(app)
     db.flush()
     _set_consents(db, app, data.get("consents") or [])
+    history.capture_revision(db, app, user, "draft")
     audit.log(db, user, "Создание заявки", "application", app.number,
               {"сумма": [None, float(app.amount)], "срок": [None, app.term_months]})
     return app
@@ -101,11 +102,12 @@ def _set_consents(db: Session, app: Application, consents: list[dict]) -> None:
         db.add(Consent(application_id=app.id, kind=c["kind"], signed_at=c["signed_at"], valid_until=c["valid_until"]))
 
 
-def update_draft(db: Session, user: User, app: Application, data: dict) -> Application:
+def update_draft(db: Session, user: User, app: Application, data: dict, *, expected_revision_id=None) -> Application:
     lock_applications(db)
     db.refresh(app, with_for_update=True)
     if app.status != "draft":
         raise Conflict("Изменять можно только черновик заявки")
+    history.assert_revision(db, app, expected_revision_id)
     _check_draft_input(data)
     client = _client(db, data["client"], except_application_id=app.id)
     app.client_id = client.id
@@ -113,6 +115,7 @@ def update_draft(db: Session, user: User, app: Application, data: dict) -> Appli
     changes = audit.diff(app.employment, data["employment"])
     changes.update(audit.diff(app, data["application"]))
     _set_consents(db, app, data.get("consents") or [])
+    history.capture_revision(db, app, user, "draft")
     audit.log(db, user, "Изменение черновика заявки", "application", app.number, changes)
     return app
 
@@ -173,15 +176,18 @@ def validate_for_registration(db: Session, app: Application) -> list[str]:
     return errors
 
 
-def register(db: Session, user: User, app: Application) -> Application:
+def register(db: Session, user: User, app: Application, *, expected_revision_id=None) -> Application:
     db.refresh(app, with_for_update=True)
     if app.status != "draft":
         raise Conflict("Зарегистрировать можно только черновик")
+    history.assert_revision(db, app, expected_revision_id)
+    db.refresh(app.product, with_for_update=True)
     errors = validate_for_registration(db, app)
     if errors:
         raise DomainError("Заявку нельзя зарегистрировать: " + "; ".join(errors), data={"errors": errors})
     app.status = "registered"
     app.registered_at = datetime.now()
+    history.capture_revision(db, app, user, "registered")
     audit.log(db, user, "Регистрация заявки", "application", app.number, {"статус": ["draft", "registered"]})
     db.flush()
     collect(db, app, user)
@@ -331,8 +337,14 @@ def retry_due(db: Session) -> int:
 # ---------------------------------------------------------------- скоринг (ПР 5-6, блок A3)
 
 def run_scoring(db: Session, app: Application, user: User | None = None) -> ScoringResult:
+    revision = history.registered_revision(db, app)
+    if revision is None:
+        # Legacy workflow: capture CURRENT data in a new revision. Never claim
+        # these are the inputs of a historical score or registration.
+        revision = history.capture_revision(db, app, user, "review_refresh")
     res = scoring_client.score(db, app.id)
-    sr = ScoringResult(application_id=app.id, model_id=res.get("model_id"), pd=res["pd"], score=res["score"],
+    sr = ScoringResult(application_id=app.id, application_revision_id=revision.id,
+                       evaluation_snapshot=res.get("evaluation_snapshot"), model_id=res.get("model_id"), pd=res["pd"], score=res["score"],
                        risk_class=res["risk_class"], pdn=res["pdn"], stop_factors=res["stop_factors"],
                        factors=res["factors"], features=res["features"], policy_snapshot=res.get("policy_snapshot"),
                        recommendation=res["recommendation"],
@@ -376,15 +388,15 @@ def _differs(sr: ScoringResult, outcome: str, amount, rate) -> bool:
     return False
 
 
-def _check_terms(app: Application, outcome: str, amount, term, rate) -> None:
+def _check_terms(db: Session, app: Application, outcome: str, amount, term, rate, *, product_constraints=None) -> None:
     if outcome not in ("approve", "approve_changed"):
         return
-    prod = app.product
+    prod = product_constraints if product_constraints is not None else history.product_for(db, app)
     if amount is None or term is None or rate is None:
         raise DomainError("Для одобрения укажите сумму, срок и ставку")
-    if not float(prod.min_amount) <= float(amount) <= float(prod.max_amount):
+    if not float(prod["min_amount"]) <= float(amount) <= float(prod["max_amount"]):
         raise DomainError("Сумма вне диапазона продукта")
-    if not prod.min_term <= int(term) <= prod.max_term:
+    if not prod["min_term"] <= int(term) <= prod["max_term"]:
         raise DomainError("Срок вне диапазона продукта")
     if not 0 < float(rate) < 100:
         raise DomainError("Неверная ставка")
@@ -404,7 +416,7 @@ def _refusal_code(outcome: str, code: str | None) -> str | None:
 
 
 def decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
-           comment: str = "", refusal_reason_code: str | None = None) -> Decision:
+           comment: str = "", refusal_reason_code: str | None = None, *, reviewed_scoring_id=None) -> Decision:
     """Решение андеррайтера: одобрить, одобрить на изменённых условиях, отказать или запросить документы."""
     db.refresh(app, with_for_update=True)
     if app.status != "review":
@@ -413,24 +425,27 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
         raise DomainError("Неизвестное решение")
     refusal_reason_code = _refusal_code(outcome, refusal_reason_code)
     comment = (comment or "").strip()
-    sr = latest_scoring(db, app.id)
+    sr = history.reviewed_result(db, app, reviewed_scoring_id,
+                                 require_revision=outcome in ("approve", "approve_changed"))
     if outcome == "docs":
         if not comment:
             raise DomainError("Укажите, какие документы нужны")
-        d = Decision(application_id=app.id, user_id=user.id, stage="underwriter",
+        d = Decision(application_id=app.id, scoring_result_id=sr.id, application_revision_id=sr.application_revision_id,
+                 user_id=user.id, stage="underwriter",
                      recommendation=sr.recommendation if sr else "", outcome="docs", comment=comment)
         db.add(d)
         app.status = "docs_required"
         audit.log(db, user, "Запрос дополнительных документов", "application", app.number,
                   {"статус": ["review", "docs_required"], "комментарий": [None, comment]})
         return d
-    _check_terms(app, outcome, amount, term, rate)
+    _check_terms(db, app, outcome, amount, term, rate)
     min_len = int(appsettings.get(db, "comment_min"))
     if _differs(sr, outcome, amount, rate) and len(comment) < min_len:
         raise DomainError(f"Решение отличается от рекомендации системы: нужен комментарий не короче "
                           f"{min_len} символов (С-11)")
     over_limit = outcome != "reject" and user.limit_amount is not None and float(amount) > float(user.limit_amount)
-    d = Decision(application_id=app.id, user_id=user.id, stage="underwriter",
+    d = Decision(application_id=app.id, scoring_result_id=sr.id, application_revision_id=sr.application_revision_id,
+                 user_id=user.id, stage="underwriter",
                  recommendation=sr.recommendation if sr else "", outcome="committee" if over_limit else outcome,
                  amount=amount if outcome != "reject" else None, term_months=term if outcome != "reject" else None,
                  rate=rate if outcome != "reject" else None, comment=comment,
@@ -448,7 +463,7 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
 
 
 def committee_decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
-                     comment: str = "", refusal_reason_code: str | None = None) -> Decision:
+                     comment: str = "", refusal_reason_code: str | None = None, *, reviewed_scoring_id=None) -> Decision:
     db.refresh(app, with_for_update=True)
     if app.status != "committee":
         raise Conflict("Заявка не на кредитном комитете")
@@ -456,15 +471,17 @@ def committee_decide(db: Session, user: User, app: Application, outcome: str, am
         raise DomainError("Неизвестное решение")
     refusal_reason_code = _refusal_code(outcome, refusal_reason_code)
     comment = (comment or "").strip()
-    _check_terms(app, outcome, amount, term, rate)
-    sr = latest_scoring(db, app.id)
+    sr = history.reviewed_result(db, app, reviewed_scoring_id,
+                                 require_revision=outcome in ("approve", "approve_changed"))
+    _check_terms(db, app, outcome, amount, term, rate)
     min_len = int(appsettings.get(db, "comment_min"))
     if _differs(sr, outcome, amount, rate) and len(comment) < min_len:
         raise DomainError(f"Решение отличается от рекомендации системы: нужен комментарий не короче "
                           f"{min_len} символов (С-11)")
     if outcome != "reject" and user.limit_amount is not None and float(amount) > float(user.limit_amount):
         raise DomainError("Сумма превышает и ваш лимит полномочий")
-    d = Decision(application_id=app.id, user_id=user.id, stage="committee",
+    d = Decision(application_id=app.id, scoring_result_id=sr.id, application_revision_id=sr.application_revision_id,
+                 user_id=user.id, stage="committee",
                  recommendation=sr.recommendation if sr else "", outcome=outcome,
                  amount=amount if outcome != "reject" else None, term_months=term if outcome != "reject" else None,
                  rate=rate if outcome != "reject" else None, comment=comment,
@@ -565,17 +582,42 @@ def issue(db: Session, user: User, app: Application) -> Loan:
          .order_by(Decision.id.desc()).first())
     if d is None:
         raise Conflict("Нет подтверждённого решения о выдаче")
+    revision, sr = history.issuance_evidence(db, app, d)
+    _check_terms(db, app, d.outcome, d.amount, d.term_months, d.rate,
+                 product_constraints=dict(revision.snapshot["product"]))
     st = appsettings.all_(db)
     payload = {"number": app.number, "client": app.client.full_name, "amount": float(d.amount),
                "term_months": d.term_months, "rate": d.rate}
+    operation_id = integration.issue_operation_id(app.number)
+    intent = history.prepare_intent(db, app, d, revision, sr, operation_id, payload,
+                                    route=(st["abs_mode"], st["abs_url"]))
+    # Durable boundary BEFORE side effect: a timeout/rollback must not lose the
+    # stable operation id or allow a subsequent refusal for this application.
+    db.commit()
+    db.refresh(app, with_for_update=True)
+    if app.status != "approved":
+        raise Conflict("Заявка уже изменена; повторная передача в АБС запрещена")
+    st = appsettings.all_(db)
+    db.refresh(d)
+    db.expire(app, ["client"])
+    db.refresh(app.client)
+    revision, sr = history.issuance_evidence(db, app, d)
+    _check_terms(db, app, d.outcome, d.amount, d.term_months, d.rate,
+                 product_constraints=dict(revision.snapshot["product"]))
+    # Revalidate the exact payload after releasing and reacquiring the lock.
+    payload = {"number": app.number, "client": app.client.full_name, "amount": float(d.amount),
+               "term_months": d.term_months, "rate": d.rate}
+    intent = history.prepare_intent(db, app, d, revision, sr, operation_id, payload,
+                                    route=(st["abs_mode"], st["abs_url"]))
     try:
-        contract = integration.abs_send_approved(payload, st["abs_mode"], st["abs_url"])
+        contract = integration.abs_send_approved(payload, st["abs_mode"], st["abs_url"], operation_id=intent.operation_id)
     except integration.Unavailable as e:
         audit.integration(db, "abs.issue_failed")
+        db.commit()  # preserve failed attempt log, keep immutable intent
         raise DomainError("Не удалось подтвердить передачу заявки в АБС", status=503) from None
     if db.query(Loan.id).filter_by(contract_number=contract).first():
         raise Conflict("Номер договора уже связан с другой заявкой; требуется сверка АБС")
-    loan = Loan(application_id=app.id, contract_number=contract, issued_at=date.today(), amount=d.amount,
+    loan = Loan(application_id=app.id, issuance_intent_id=intent.id, contract_number=contract, issued_at=date.today(), amount=d.amount,
                 term_months=d.term_months, rate=d.rate)
     db.add(loan)
     app.status = "issued"
@@ -590,6 +632,8 @@ def client_refused(db: Session, user: User, app: Application, comment: str = "")
     db.refresh(app, with_for_update=True)
     if app.status not in ("draft", "registered", "collecting", "docs_required", "review", "committee", "approved"):
         raise Conflict("Закрыть по отказу можно только незавершённую заявку")
+    if history.pending_issuance(db, app.id) is not None:
+        raise Conflict("Операция выдачи уже начата; требуется сверка АБС перед завершением заявки")
     previous = app.status
     app.status = "client_refused"
     req = db.query(BkiRequest).filter_by(application_id=app.id, status="pending").first()

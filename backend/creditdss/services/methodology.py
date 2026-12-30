@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import appsettings, audit
 from ..errors import Conflict, DomainError, NotFound
-from ..models import Application, AuditLog, Decision, Loan, MonitoringReport, ScoringModel, ScoringResult, User
+from ..models import Application, AuditLog, Decision, IssuanceIntent, Loan, MonitoringReport, ScoringModel, ScoringResult, User
 from ..scoring import metrics, scorecard
 from . import outcomes, quality_monitoring, stability
 
@@ -68,13 +68,17 @@ def matured_records(db: Session, date_from: date | None = None, date_to: date | 
                    *, as_of: date | None = None):
     """Только подтверждённое полное окно 90+/12м, без неизвестных нулей и поздних признаков."""
     limit = as_of or date.today()
-    q = (db.query(Loan, Application).join(Application, Application.id == Loan.application_id)
+    q = (db.query(Loan, Application, IssuanceIntent, Decision).join(Application, Application.id == Loan.application_id)
+         .outerjoin(IssuanceIntent, IssuanceIntent.id == Loan.issuance_intent_id)
+         .outerjoin(Decision, Decision.id == IssuanceIntent.decision_id)
          .filter(Loan.outcome_observed_through.isnot(None), Loan.outcome_observed_through <= limit))
     if date_from:
         q = q.filter(Loan.issued_at >= date_from)
     if date_to:
         q = q.filter(Loan.issued_at <= date_to)
-    rows = [(loan, a) for loan, a in q.all() if outcomes.known(loan, limit)]
+    source = [(loan, a, intent, d) for loan, a, intent, d in q.all() if outcomes.known(loan, limit)]
+    rows = [(loan, a) for loan, a, _, _ in source]
+    linked = {a.id: (loan, intent, d) for loan, a, intent, d in source if loan.issuance_intent_id is not None}
     if not rows:
         return []
     issued = {a.id: loan.issued_at for loan, a in rows}
@@ -86,6 +90,21 @@ def matured_records(db: Session, date_from: date | None = None, date_to: date | 
         for sr in (db.query(ScoringResult).filter(ScoringResult.application_id.in_(part))
                    .order_by(ScoringResult.created_at, ScoringResult.id).all()):
             aid = sr.application_id
+            if aid in linked:
+                loan, intent, decision = linked[aid]
+                # New evidence is exact; never infer a substitute for an invalid link.
+                if (intent is not None and decision is not None
+                        and intent.application_id == decision.application_id == aid
+                        and decision.scoring_result_id == sr.id
+                        and decision.application_revision_id == sr.application_revision_id
+                        and sr.application_revision_id is not None
+                        and decision.outcome in ("approve", "approve_changed")
+                        and sr.recommendation == decision.recommendation
+                        and sr.created_at <= decision.created_at
+                        and decision.created_at.date() <= loan.issued_at):
+                    feats[aid] = sr
+                continue
+            # Legacy retrospective cohort: no FK has been backfilled.
             # Same-day scores cannot be proven to precede issue without a decision timestamp.
             if sr.created_at.date() <= issued[aid] and (
                 sr.created_at <= decided[aid] if decided[aid] is not None

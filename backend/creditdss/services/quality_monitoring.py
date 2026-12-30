@@ -73,9 +73,9 @@ def channel_quality(records, model_id):
 def matched_scores(db: Session, decisions):
     """Latest unambiguous score strictly before each decision.
 
-    Decision has no direct score foreign key in this release. Same timestamp,
-    ties at the most recent timestamp, or recommendation mismatch imply unknown.
-    Do not look up mutable client/application fields or future score snapshots.
+    Prefer the exact linked score for new decisions; for legacy statistics only,
+    the earlier conservative point-in-time inference is retained. It is not a
+    persisted historical link. Never recover a broken explicit link by guessing.
     """
     decisions = list(decisions)
     if not decisions:
@@ -87,7 +87,7 @@ def matched_scores(db: Session, decisions):
         scores = (db.query(ScoringResult)
                   .options(load_only(ScoringResult.id, ScoringResult.application_id, ScoringResult.created_at,
                                      ScoringResult.recommendation, ScoringResult.risk_class,
-                                     ScoringResult.rec_amount, ScoringResult.rec_rate))
+                                     ScoringResult.rec_amount, ScoringResult.rec_rate, ScoringResult.application_revision_id))
                   .filter(ScoringResult.application_id.in_(ids[offset:offset+500]),
                           ScoringResult.created_at <= latest)
                   .order_by(ScoringResult.created_at.desc(), ScoringResult.id.desc()).all())
@@ -96,6 +96,13 @@ def matched_scores(db: Session, decisions):
     output = {}
     for d in decisions:
         candidates = [s for s in by_app[d.application_id] if s.created_at <= d.created_at]
+        reviewed = getattr(d, "scoring_result_id", None)
+        if reviewed is not None:
+            exact = next((s for s in candidates if s.id == reviewed), None)
+            if (exact is not None and exact.recommendation == d.recommendation
+                    and exact.application_revision_id == d.application_revision_id):
+                output[d.id] = exact
+            continue
         if not candidates or candidates[0].created_at == d.created_at:
             continue
         if len(candidates) > 1 and candidates[1].created_at == candidates[0].created_at:

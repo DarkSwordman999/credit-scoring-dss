@@ -101,6 +101,7 @@ def test_policy_snapshot_migration_keeps_legacy_values(client, login, db_url, se
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
     cfg.attributes["allow_disposable_privacy_events_downgrade"] = True  # ephemeral fixture only
+    cfg.attributes["allow_disposable_audit_chain_downgrade"] = True
     command.downgrade(cfg, "0006_audit_chain")
     with db.engine().connect() as conn:
         old = conn.execute(text("SELECT * FROM scoring_results ORDER BY id")).mappings().all()
@@ -110,6 +111,7 @@ def test_policy_snapshot_migration_keeps_legacy_values(client, login, db_url, se
     with db.engine().connect() as conn:
         new = [dict(row) for row in conn.execute(text("SELECT * FROM scoring_results ORDER BY id")).mappings()]
         assert all(row.pop("policy_snapshot") is None for row in new)
+        assert all(row.pop("application_revision_id") is None and row.pop("evaluation_snapshot") is None for row in new)
         assert [dict(row) for row in old] == new
     response = client.get(f"/api/applications/{app['id']}", headers=login("underwriter"))
     assert response.status_code == 200 and response.json()["scoring"]["policy_snapshot"] is None
@@ -171,7 +173,7 @@ def test_abs_issue_retry_after_lost_response(client, login, session, monkeypatch
     path = f"/api/applications/{app['id']}"
     score = register(client, login, app["id"]).json()["scoring"]
     decision = client.post(path + "/decision", headers=login("underwriter"),
-                           json={"outcome": "approve", "amount": score["rec_amount"],
+                           json={"reviewed_scoring_id": score["id"], "outcome": "approve", "amount": score["rec_amount"],
                                  "term_months": score["rec_term"], "rate": score["rec_rate"]})
     assert decision.status_code == 200 and decision.json()["status"] == "approved"
     monkeypatch.setattr(get_settings(), "integration_allowed_origins", "https://abs.fixture")

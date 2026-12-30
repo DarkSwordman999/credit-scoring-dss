@@ -25,7 +25,7 @@ from ..models import (FINAL_STATUSES, MODEL_STATUSES, RECOMMENDATIONS, ROLES, ST
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
-from ..services import applications as svc
+from ..services import applications as svc, history as application_history
 from ..services.privacy_events import notification_view
 
 router = APIRouter(prefix="/api/applications", tags=["Заявки"])
@@ -101,9 +101,11 @@ class ApplicationIn(InputModel):
     employment: EmploymentIn
     application: AppFieldsIn
     consents: list[ConsentIn] = Field(default_factory=list, max_length=2)
+    expected_revision_id: int | None = Field(default=None, gt=0)
 
 
 class DecisionIn(InputModel):
+    reviewed_scoring_id: int | None = Field(default=None, gt=0)
     outcome: Literal["approve", "approve_changed", "reject", "docs"]
     refusal_reason_code: Literal["not_disclosed", "eligibility", "insufficient_verification", "affordability"] | None = None
     amount: float | None = None
@@ -263,12 +265,33 @@ def _client_out(c: Client, masked: bool) -> dict:
 
 def card(db: Session, app: Application, user: User) -> dict:
     masked = _mask(user)
-    emp, prod = app.employment, app.product
+    emp = app.employment
+    rev = application_history.current_revision(db, app.id)
+    frozen = application_history.registered_revision(db, app) or (rev if app.status in FINAL_STATUSES else None)
+    prod = dict(frozen.snapshot["product"]) if frozen else application_history.product_for(db, app)
+    client_data = _client_out(app.client, masked)
+    if frozen:
+        client_data["birth_date"] = date.fromisoformat(frozen.snapshot["client"]["birth_date"])
+        if masked:
+            client_data["birth_date"] = date(client_data["birth_date"].year, 1, 1)
+        client_data["citizenship"] = frozen.snapshot["client"]["citizenship"]
+    employment_data = {"employment_type": emp.employment_type, "employer": "***" if masked else emp.employer,
+                       "position": "***" if masked else emp.position, "experience_months": emp.experience_months,
+                       "income_confirmed": float(emp.income_confirmed)}
+    application_data = {"product_id": prod["id"], "product": prod["name"], "amount": float(app.amount),
+                        "term_months": app.term_months, "purpose": "***" if masked else app.purpose,
+                        "channel": app.channel, "marital_status": app.marital_status, "dependents": app.dependents,
+                        "education": app.education, "housing": app.housing, "base_rate": prod["base_rate"]}
+    if frozen:
+        employment_data.update(frozen.snapshot["employment"])
+        application_data.update({k: v for k, v in frozen.snapshot["application"].items()
+                                 if k not in ("id", "number")})
     scorings = (db.query(ScoringResult).filter_by(application_id=app.id).order_by(ScoringResult.id.desc()).all())
     rep = db.query(CreditReport).filter_by(application_id=app.id).first()
     abs_ = db.query(AbsData).filter_by(application_id=app.id).first()
     req = db.query(BkiRequest).filter_by(application_id=app.id).first()
     loan = db.query(Loan).filter_by(application_id=app.id).first()
+    intent = application_history.pending_issuance(db, app.id)
     sr = scorings[0] if scorings else None
     # Only a boolean for an already accessible card; no extra application identifiers or PII.
     active = db.get(ApplicationActiveClient, app.client_id) if app.status not in FINAL_STATUSES else None
@@ -277,13 +300,10 @@ def card(db: Session, app: Application, user: User) -> dict:
         "id": app.id, "number": app.number, "status": app.status, "status_name": STATUSES[app.status],
         "created_at": app.created_at, "registered_at": app.registered_at, "decided_at": app.decided_at,
         "officer": app.officer.full_name if app.officer else "",
-        "client": _client_out(app.client, masked),
-        "employment": {"employment_type": emp.employment_type, "employer": "***" if masked else emp.employer, "position": "***" if masked else emp.position,
-                       "experience_months": emp.experience_months, "income_confirmed": float(emp.income_confirmed)},
-        "application": {"product_id": prod.id, "product": prod.name, "amount": float(app.amount),
-                        "term_months": app.term_months, "purpose": "***" if masked else app.purpose, "channel": app.channel,
-                        "marital_status": app.marital_status, "dependents": app.dependents,
-                        "education": app.education, "housing": app.housing, "base_rate": prod.base_rate},
+        "revision_id": rev.id if rev else None, "revision_status": rev.stage if rev else "legacy_unknown",
+        "identity_is_current": True,
+        "product_snapshot": prod if frozen else None,
+        "client": client_data, "employment": employment_data, "application": application_data,
         "privacy_requests_pending": [{"kind": r.kind, "status": r.status, "recorded_at": r.recorded_at}
                                      for r in db.query(PrivacyWithdrawalRequest).filter_by(application_id=app.id).all()],
         "consents": [{"kind": c.kind, "signed_at": c.signed_at, "valid_until": c.valid_until}
@@ -308,26 +328,32 @@ def card(db: Session, app: Application, user: User) -> dict:
         "scoring": None if sr is None else _scoring_out(sr),
         "scoring_history": [{"id": s.id, "created_at": s.created_at, "pd": s.pd, "risk_class": s.risk_class,
                              "recommendation": s.recommendation, "model_version": s.model.version if s.model else None,
-                             "fallback": s.fallback, "policy_snapshot": s.policy_snapshot} for s in scorings],
-        "decisions": [{"id": d.id, "stage": d.stage, "outcome": d.outcome, "recommendation": d.recommendation,
+                             "fallback": s.fallback, "policy_snapshot": s.policy_snapshot,
+                             "application_revision_id": s.application_revision_id} for s in scorings],
+        "decisions": [{"id": d.id, "scoring_result_id": d.scoring_result_id,
+                       "application_revision_id": d.application_revision_id, "stage": d.stage, "outcome": d.outcome, "recommendation": d.recommendation,
                        "amount": float(d.amount) if d.amount is not None else None, "term_months": d.term_months,
                        "rate": d.rate, "comment": "***" if masked else d.comment, "refusal_reason_code": d.refusal_reason_code,
                        "created_at": d.created_at, "user": d.user.full_name}
                       for d in db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()],
+        "issuance": None if intent is None else {"operation_id": intent.operation_id, "snapshot": intent.snapshot,
+                                             "status": "confirmed" if loan and loan.issuance_intent_id == intent.id else "pending_reconciliation"},
         "loan": None if loan is None else {"contract_number": loan.contract_number, "issued_at": loan.issued_at,
                                            "amount": float(loan.amount), "term_months": loan.term_months,
-                                           "rate": loan.rate, "status": loan.status, "max_dpd_12m": loan.max_dpd_12m, "outcome_observed_through": loan.outcome_observed_through},
+                                           "rate": loan.rate, "status": loan.status, "issuance_intent_id": loan.issuance_intent_id, "max_dpd_12m": loan.max_dpd_12m, "outcome_observed_through": loan.outcome_observed_through},
         "notifications": [notification_view(n, masked)
                           for n in db.query(Notification).filter_by(application_id=app.id).all()],
         "refusal_reasons": svc.refusal_reasons(db, app.id) if app.status == "rejected" else [],
-        "actions": actions(user, app),
+        "actions": [a for a in actions(user, app) if not (intent and a == "refuse")],
         "user_limit": float(user.limit_amount) if user.limit_amount is not None else None,
     }
 
 
 def _scoring_out(sr: ScoringResult) -> dict:
     feats = [{"name": k, "label": LABELS.get(k, k), "value": display(k, v)} for k, v in (sr.features or {}).items()]
-    return {"id": sr.id, "created_at": sr.created_at, "pd": sr.pd, "pd_status": "bank_calibration_unverified" if sr.pd is not None else "not_scored",
+    return {"id": sr.id, "application_revision_id": getattr(sr, "application_revision_id", None),
+            "evaluation_snapshot_status": "captured" if getattr(sr, "evaluation_snapshot", None) else "legacy_unknown",
+            "created_at": sr.created_at, "pd": sr.pd, "pd_status": "bank_calibration_unverified" if sr.pd is not None else "not_scored",
             "pd_interval": None, "score": sr.score, "risk_class": sr.risk_class,
             "pdn": sr.pdn, "stop_factors": sr.stop_factors, "factors": sr.factors, "features": feats,
             "policy_snapshot": getattr(sr, "policy_snapshot", None),
@@ -354,7 +380,7 @@ def create(body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Dep
                 raise Conflict("Ключ операции уже использован для другой заявки")
             return card(db, _get(db, previous.application_id, user), user)
     svc.ensure_product(db, body.application.product_id)
-    app = svc.create_draft(db, user, body.model_dump())
+    app = svc.create_draft(db, user, body.model_dump(exclude={"expected_revision_id"}))
     if idempotency_key:
         db.add(ApplicationRequest(officer_id=user.id, key_hash=key_hash,
                                   payload_hash=payload_hash, application_id=app.id))
@@ -390,14 +416,16 @@ def privacy_withdrawal_request(app_id: int, body: PrivacyWithdrawalIn, user: Use
 @router.put("/{app_id}", summary="Изменить черновик заявки")
 def update(app_id: int, body: ApplicationIn, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
     svc.ensure_product(db, body.application.product_id)
-    app = svc.update_draft(db, user, _get(db, app_id, user), body.model_dump())
+    app = svc.update_draft(db, user, _get(db, app_id, user), body.model_dump(exclude={"expected_revision_id"}),
+                           expected_revision_id=body.expected_revision_id)
     db.commit()
     return card(db, app, user)
 
 
 @router.post("/{app_id}/register", summary="Зарегистрировать заявку и собрать данные (С-1, С-2)")
-def register(app_id: int, user: User = Depends(OFFICER), db: Session = Depends(get_db)):
-    app = svc.register(db, user, _get(db, app_id, user))
+def register(app_id: int, expected_revision_id: int | None = Query(default=None, gt=0),
+             user: User = Depends(OFFICER), db: Session = Depends(get_db)):
+    app = svc.register(db, user, _get(db, app_id, user), expected_revision_id=expected_revision_id)
     db.commit()
     return card(db, app, user)
 
@@ -421,7 +449,8 @@ def rescore(app_id: int, user: User = Depends(require("underwriter")), db: Sessi
 def decision(app_id: int, body: DecisionIn, user: User = Depends(require("underwriter")),
              db: Session = Depends(get_db)):
     app = _get(db, app_id, user)
-    svc.decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code)
+    svc.decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code,
+               reviewed_scoring_id=body.reviewed_scoring_id)
     db.commit()
     return card(db, app, user)
 
@@ -431,7 +460,8 @@ def committee(app_id: int, body: DecisionIn, user: User = Depends(require("head"
     app = _get(db, app_id, user)
     if body.outcome == "docs":
         raise DomainError("Кредитный комитет принимает решение: одобрить или отказать")
-    svc.committee_decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code)
+    svc.committee_decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code,
+                         reviewed_scoring_id=body.reviewed_scoring_id)
     db.commit()
     return card(db, app, user)
 

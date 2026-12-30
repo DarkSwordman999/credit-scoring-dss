@@ -152,6 +152,22 @@ class Application(Base):
     officer: Mapped[User | None] = relationship()
 
 
+class ApplicationRevision(Base):
+    """Append-only minimal underwriting inputs and frozen product terms."""
+    __tablename__ = "application_revisions"
+    __table_args__ = (
+        UniqueConstraint("application_id", "revision_no", name="uq_application_revision_no"),
+        CheckConstraint("stage IN ('draft', 'registered', 'review_refresh')", name="ck_application_revision_stage"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), nullable=False)
+    revision_no: Mapped[int] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(20))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    captured_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class ApplicationRequest(Base):
     """Идемпотентность создания заявки: ключ оператора и отпечаток запроса."""
     __tablename__ = "application_requests"
@@ -340,6 +356,8 @@ class ScoringResult(Base):
     factors: Mapped[list] = mapped_column(JSON, default=list)
     features: Mapped[dict] = mapped_column(JSON, default=dict)
     policy_snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    application_revision_id: Mapped[int | None] = mapped_column(ForeignKey("application_revisions.id"), nullable=True)
+    evaluation_snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     recommendation: Mapped[str] = mapped_column(String(20))
     rec_amount: Mapped[float | None] = mapped_column(Money, nullable=True)
     rec_term: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -357,6 +375,8 @@ class Decision(Base):
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     stage: Mapped[str] = mapped_column(String(20))           # underwriter | committee
+    scoring_result_id: Mapped[int | None] = mapped_column(ForeignKey("scoring_results.id"), nullable=True)
+    application_revision_id: Mapped[int | None] = mapped_column(ForeignKey("application_revisions.id"), nullable=True)
     recommendation: Mapped[str] = mapped_column(String(20), default="")
     outcome: Mapped[str] = mapped_column(String(20))         # approve | approve_changed | reject | committee | docs
     amount: Mapped[float | None] = mapped_column(Money, nullable=True)
@@ -369,6 +389,18 @@ class Decision(Base):
     user: Mapped[User] = relationship()
 
 
+class IssuanceIntent(Base):
+    """Immutable ABS operation prepared before the external call; no raw identity data."""
+    __tablename__ = "issuance_intents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), unique=True)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("decisions.id"), unique=True)
+    operation_id: Mapped[str] = mapped_column(String(64), unique=True)
+    payload_mac: Mapped[str] = mapped_column(String(64))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class Loan(Base):
     """Выданный кредит и его обслуживание: из этих данных формируется целевая переменная (просрочка 90+ за 12 мес)."""
     __tablename__ = "loans"
@@ -378,6 +410,7 @@ class Loan(Base):
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), unique=True)
+    issuance_intent_id: Mapped[int | None] = mapped_column(ForeignKey("issuance_intents.id"), nullable=True, unique=True)
     contract_number: Mapped[str] = mapped_column(String(40), default="")
     issued_at: Mapped[date] = mapped_column(Date, index=True)
     amount: Mapped[float] = mapped_column(Money)

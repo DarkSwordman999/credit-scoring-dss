@@ -169,12 +169,18 @@ def demo_abs(subject: Subject) -> dict:
     })
 
 
-def abs_send_approved(payload: dict, mode: str = "demo", url: str = "", timeout: float = 20.0) -> str:
+def issue_operation_id(number: str) -> str:
+    # Preserve the existing key for all previously attempted operations.
+    return hashlib.sha256(("creditdss:issue:" + number).encode("utf-8")).hexdigest()
+
+
+def abs_send_approved(payload: dict, mode: str = "demo", url: str = "", timeout: float = 20.0,
+                      *, operation_id: str | None = None) -> str:
     """Передача одобренной заявки в АБС для оформления договора. Возвращает номер договора."""
     if mode == "http":
         try:
             # Стабильный идентификатор операции: АБС должна вернуть тот же договор при повторе.
-            key = hashlib.sha256(("creditdss:issue:" + payload["number"]).encode("utf-8")).hexdigest()
+            key = operation_id or issue_operation_id(payload["number"])
             validate_integration_url(url)
             r = httpx.post(url.rstrip("/") + "/contracts", json=payload, timeout=timeout, trust_env=False, follow_redirects=False,
                            headers={"Idempotency-Key": key})

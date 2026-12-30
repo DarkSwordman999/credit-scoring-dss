@@ -12,6 +12,7 @@ from .. import audit
 from ..config import get_settings
 from ..errors import DomainError
 from ..operational_logging import emit, correlation_id
+from ..scoring import scorecard
 from . import scoring_snapshot as ss
 
 
@@ -37,8 +38,24 @@ def _rejected(message: str, status: int, code: str):
     return DomainError(message, status)
 
 
+def _persistable_result(snapshot, result):
+    p = snapshot.payload()
+    result["evaluation_snapshot"] = {
+        "schema": 1, "input_sha256": snapshot.sha256, "product": p["product"],
+        "policy": p["policy"], "params": ss._minimal_params(scorecard.default_params()) if result.get("fallback") else p["model"]["params"],
+        "fallback": bool(result.get("fallback")),
+    }
+    return result
+
+
+
+
 def score(db: Session, app_id: int) -> dict:
     snapshot = ss.capture(db, app_id)
+    return _persistable_result(snapshot, _score_captured(db, app_id, snapshot))
+
+
+def _score_captured(db, app_id, snapshot):
     settings = get_settings()
     url = settings.scoring_url
     if not url:

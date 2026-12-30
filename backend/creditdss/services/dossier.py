@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from .. import appsettings
 from ..errors import DomainError, NotFound
+from . import history
 from ..models import (AbsData, Application, BkiRequest, ConditionRule, CreditReport, ScoringModel, StopFactor,
                       Verification)
 
@@ -23,7 +24,9 @@ def build(db: Session, app_id: int, *, require_complete: bool = False) -> dict:
                 or not {"passport", "stoplist", "rosfin"}.issubset(checks)):
             raise DomainError("Оценка недоступна: кредитное досье не сформировано полностью", 422)
     cl, emp, prod = app.client, app.employment, app.product
-    return {
+    rev = history.registered_revision(db, app)
+    source = rev.snapshot if rev else None
+    result = {
         "as_of": (app.registered_at or app.created_at).date().isoformat(),
         "application": {"id": app.id, "number": app.number, "amount": float(app.amount),
                         "term_months": app.term_months, "channel": app.channel, "dependents": app.dependents,
@@ -45,6 +48,11 @@ def build(db: Session, app_id: int, *, require_complete: bool = False) -> dict:
             "bank_loans_count": abs_.bank_loans_count},
         "checks": checks,
     }
+
+    if source is not None:
+        for key in ("application", "client", "employment", "product"):
+            result[key] = dict(source[key])
+    return result
 
 
 def policy(db: Session) -> dict:

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from creditdss import scoring_service
 from creditdss.config import get_settings
 from creditdss.errors import NotFound
-from factories import application_body
+from factories import application_body, register_current
 from test_applications import clean_bureau
 
 
@@ -18,7 +18,7 @@ def test_real_batch_identical_to_single(client, login, monkeypatch, clean_bureau
         r = client.post('/api/applications', json=application_body(), headers=login('officer'))
         assert r.status_code == 200
         ids.append(r.json()['id'])
-        registered = client.post(f'/api/applications/{ids[-1]}/register', headers=login('officer'))
+        registered = register_current(client, ids[-1], headers=login('officer'))
         assert registered.status_code == 200 and registered.json()['status'] == 'review'
     key = {'X-Service-Key': 'batch-test'}
     order = [ids[2], 999999, ids[0], ids[1], ids[0]]

@@ -16,7 +16,7 @@ from creditdss.scoring import features
 from creditdss.services import scoring_snapshot as ss
 from creditdss.config import get_settings
 from creditdss.services import integration
-from factories import application_body
+from factories import application_body, register_current
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def test_primary_score_sees_uncommitted_sources(client, login, session, monkeypa
         monkeypatch.setattr(get_settings(), "scoring_url", "http://scoring.test")
         created = client.post("/api/applications", json=application_body(), headers=headers)
         assert created.status_code == 200
-        registered = client.post(f"/api/applications/{created.json()['id']}/register", headers=headers)
+        registered = register_current(client, created.json()['id'], headers=headers)
         assert registered.status_code == 200, registered.text
         result = registered.json()["scoring"]
     assert calls == [200]
@@ -92,7 +92,7 @@ def test_snapshot_service_over_real_http(client, login, session, db_url, monkeyp
         # The old ID-only contract must not fabricate a score for a draft.
         key = {"X-Service-Key": "test-scoring"}
         assert httpx.post(url + "/score", json={"application_id": aid}, headers=key, trust_env=False).status_code == 422
-        reg = client.post(f"/api/applications/{aid}/register", headers=headers)
+        reg = register_current(client, aid, headers=headers)
         assert reg.status_code == 200, reg.text
         score = reg.json()["scoring"]
         assert score["recommendation"] == "reject" and score["pd"] is None and not score["fallback"]
@@ -106,7 +106,7 @@ def test_snapshot_service_over_real_http(client, login, session, db_url, monkeyp
         # Local and remote engine paths agree on the same controlled values.
         monkeypatch.setattr(get_settings(), "scoring_url", "")
         local = client.post("/api/applications", json=application_body(), headers=headers).json()
-        local_reg = client.post(f"/api/applications/{local['id']}/register", headers=headers)
+        local_reg = register_current(client, local['id'], headers=headers)
         assert local_reg.status_code == 200
         other = session.query(ScoringResult).filter_by(application_id=local["id"]).one()
         assert other.features == persisted.features and other.pdn == persisted.pdn
@@ -124,7 +124,7 @@ def test_snapshot_service_over_real_http(client, login, session, db_url, monkeyp
 def test_wrong_digest_id_and_version_rejected_without_db_read(client, login, session, monkeypatch, complete_sources):
     h = login("officer")
     app = client.post("/api/applications", json=application_body(), headers=h).json()
-    assert client.post(f"/api/applications/{app['id']}/register", headers=h).status_code == 200
+    assert register_current(client, app['id'], headers=h).status_code == 200
     snapshot = ss.capture(session, app["id"])
     payload = snapshot.payload()
     key = {"X-Service-Key": "test-scoring"}
@@ -169,7 +169,7 @@ def test_remote_response_integrity_and_422_rollback(client, login, session, monk
         monkeypatch.setattr(httpx, "post", mock_post)
         headers = login("officer")
         aid = client.post("/api/applications", json=application_body(), headers=headers).json()["id"]
-        reg = client.post(f"/api/applications/{aid}/register", headers=headers)
+        reg = register_current(client, aid, headers=headers)
     if failure not in ("network", "http_503"):
         assert reg.status_code == (422 if failure in ("input_error", "rate_limited") else 502)
         assert session.get(Application, aid).status == "draft"
@@ -187,7 +187,7 @@ def test_explicit_not_found_report_is_not_missing(client, login, session, monkey
     monkeypatch.setattr(integration, "demo_bki", lambda _: None)
     headers = login("officer")
     aid = client.post("/api/applications", json=application_body(), headers=headers).json()["id"]
-    response = client.post(f"/api/applications/{aid}/register", headers=headers)
+    response = register_current(client, aid, headers=headers)
     assert response.status_code == 200, response.text
     report = session.query(CreditReport).filter_by(application_id=aid).one()
     assert report.found is False
