@@ -22,7 +22,7 @@
     <td>{{ a.score|int }}</td>
     <td><span class="tag cls-{{ a.risk_class }}">{{ a.risk_class }}</span></td>
     <td>{{ percent(a.pdn) }}</td>
-    <td>{% if a.recommendation == 'approve' %}Одобрить: {{ money(a.rec_amount) }} ₽ под {{ a.rec_rate }} %{% else %}Отказать{% endif %}</td>
+    <td>{% if a.recommendation == 'approve' %}Одобрить: {{ money(a.rec_amount) }} ₽ под {{ a.rec_rate }} %{% else %}Отказать{% if a.recommendation_reason %}: {{ a.recommendation_reason }}{% endif %}{% endif %}</td>
   </tr>
 </table>
 <table>

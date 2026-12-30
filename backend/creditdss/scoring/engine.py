@@ -9,7 +9,7 @@ import time
 from ..errors import DomainError
 
 from . import features as feat
-from . import scorecard, stopfactors
+from . import scorecard, stopfactors, terms
 
 # С-7: пороги PD для классов риска (верхняя граница, не включительно)
 DEFAULT_CLASSES = [["A", 0.02], ["B", 0.05], ["C", 0.10], ["D", 0.20], ["E", None]]
@@ -49,14 +49,14 @@ def recommend(cls: str, pdn: float, amount: float, term: int, product: dict, mat
 def _recommend_from_rule(rule: dict | None, amount: float, term: int, product: dict) -> dict:
     if rule is None or rule["decision"] == "reject":
         return {"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None}
-    rec_amount = amount * rule["amount_factor"]
-    rec_amount = max(float(product["min_amount"]), min(float(product["max_amount"]), rec_amount))
-    rec_amount = float(int(rec_amount // 1000) * 1000)
+    selected, reason = terms.choose_terms(product, amount, term, rule["amount_factor"], rule["rate_add"])
+    if selected is None:
+        return {"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None,
+                "terms_rejection_reason": reason}
     decision = rule["decision"]
-    if decision == "approve" and rec_amount < amount:
+    if decision == "approve" and selected["rec_amount"] < amount:
         decision = "approve_changed"
-    return {"recommendation": decision, "rec_amount": rec_amount, "rec_term": term,
-            "rec_rate": round(float(product["base_rate"]) + rule["rate_add"], 2)}
+    return {"recommendation": decision, **selected}
 
 
 def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes: list, matrix: list[dict]) -> dict:
@@ -101,6 +101,7 @@ def evaluate_features(f: dict, product: dict, params: dict, stop_factor_list: li
         # Select the rule once; record the exact same row and class threshold used by computation.
         rule = _select_rule(cls, f["pdn"], matrix)
         res.update(_recommend_from_rule(rule, float(f["amount"]), int(f["term_months"]), product))
+        terms_rejection_reason = res.pop("terms_rejection_reason", None)
         res["policy_snapshot"] = {
             "schema": 1, "basis": "matrix" if rule is not None else "no_matching_rule",
             "risk_class": cls, "pd": pd, "pdn": f["pdn"],
@@ -109,5 +110,7 @@ def evaluate_features(f: dict, product: dict, params: dict, stop_factor_list: li
                                          "decision", "amount_factor", "rate_add")} if rule is not None else None,
             "recommendation": res["recommendation"],
         }
+        if terms_rejection_reason:
+            res["policy_snapshot"]["terms_rejection_reason"] = terms_rejection_reason
     res["duration_ms"] = int((time.perf_counter() - t0) * 1000)
     return res

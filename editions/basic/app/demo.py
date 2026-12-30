@@ -82,13 +82,13 @@ def main():
         conn.execute(
             "INSERT INTO applications (client_id, product_id, created_at, amount, term, income, experience, payments, "
             "max_dpd, current_dpd, inquiries, history_months, score, pd, risk_class, pdn, stop_factor, factors, "
-            "recommendation, rec_amount, rec_rate, status, approved_amount, comment, decided_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "recommendation, rec_amount, rec_rate, recommendation_reason, status, approved_amount, comment, decided_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (cur.lastrowid, product["id"], created.isoformat(timespec="minutes"), amount, term, income,
              anketa["experience"], anketa["payments"], anketa["max_dpd"], anketa["current_dpd"], anketa["inquiries"],
              anketa["history_months"], r["score"], r["pd"], r["risk_class"], r["pdn"], r["stop_factor"],
              json.dumps(r["factors"], ensure_ascii=False), r["recommendation"], r["rec_amount"], r["rec_rate"],
-             status, approved_amount, comment, decided))
+             r["recommendation_reason"], status, approved_amount, comment, decided))
     conn.commit()
     conn.close()
     print("Демо-данные загружены. Вход: admin / admin")

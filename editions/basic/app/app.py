@@ -3,6 +3,7 @@
 Запуск: python app.py, затем открыть http://127.0.0.1:5000/
 """
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -15,6 +16,7 @@ from werkzeug.security import check_password_hash
 
 import db
 import logic
+from terms import validate_product, validate_terms
 
 
 def secret_key() -> str:
@@ -111,15 +113,17 @@ def new_application():
     if product is None:
         flash("Выберите кредитный продукт")
         return render_template("new.html", products=products, form=f)
-    if min(amount, term, income, experience, payments, *extra.values()) < 0:
+    product_terms = dict(product, base_rate=product["rate"])
+    product_error = validate_product(product_terms)
+    if product_error:
+        errors.append(product_error)
+    if not all(math.isfinite(x) for x in (income, payments, amount)) or min(amount, term, income, experience, payments, *extra.values()) < 0:
         errors.append("Суммы, сроки и сведения из кредитного отчёта не могут быть отрицательными")
     if not date(1900, 1, 1) < birth < date.today():
         errors.append("Неверная дата рождения")
-    if not product["min_amount"] <= amount <= product["max_amount"]:
-        errors.append(f"Сумма для продукта «{product['name']}» — от {product['min_amount']:,.0f} "
-                      f"до {product['max_amount']:,.0f} руб.".replace(",", " "))
-    if not product["min_term"] <= term <= product["max_term"]:
-        errors.append(f"Срок — от {product['min_term']} до {product['max_term']} мес.")
+    terms_error = validate_terms(product_terms, amount, term, product["rate"])
+    if terms_error and not product_error:
+        errors.append(terms_error)
     passport = f"{f['passport_series'].strip()} {f['passport_number'].strip()}"
     series, number = f["passport_series"].strip(), f["passport_number"].strip()
     if not (len(series) == 4 and series.isdigit() and len(number) == 6 and number.isdigit()):
@@ -155,11 +159,11 @@ def new_application():
     cur = conn.execute(
         "INSERT INTO applications (client_id, product_id, created_at, amount, term, income, experience, payments, "
         "max_dpd, current_dpd, inquiries, history_months, score, pd, risk_class, pdn, stop_factor, factors, "
-        "recommendation, rec_amount, rec_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "recommendation, rec_amount, rec_rate, recommendation_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (client_id, product["id"], datetime.now().isoformat(timespec="minutes"), amount, term, anketa["income"],
          anketa["experience"], anketa["payments"], anketa["max_dpd"], anketa["current_dpd"], anketa["inquiries"],
          anketa["history_months"], r["score"], r["pd"], r["risk_class"], r["pdn"], r["stop_factor"],
-         json.dumps(r["factors"], ensure_ascii=False), r["recommendation"], r["rec_amount"], r["rec_rate"]))
+         json.dumps(r["factors"], ensure_ascii=False), r["recommendation"], r["rec_amount"], r["rec_rate"], r["recommendation_reason"]))
     conn.commit()
     flash("Заявка оценена")
     return redirect(url_for("card", app_id=cur.lastrowid))
@@ -187,11 +191,15 @@ def card(app_id):
                 amount = float(request.form.get("amount") or 0)
             except ValueError:
                 amount = 0
+        approval_error = None
+        if decision == "approve":
+            normalized = dict(product, base_rate=product["rate"])
+            approval_error = validate_terms(normalized, amount, a["term"],
+                                            a["rec_rate"] if a["rec_rate"] is not None else product["rate"])
         if decision not in ("approve", "reject"):
             flash("Выберите решение")
-        elif decision == "approve" and not product["min_amount"] <= amount <= product["max_amount"]:
-            flash(f"Сумма одобрения — от {product['min_amount']:,.0f} до {product['max_amount']:,.0f} руб."
-                  .replace(",", " "))
+        elif approval_error:
+            flash(approval_error)
         # решение не по рекомендации системы нужно обосновать
         elif decision != a["recommendation"] and len(comment) < 20:
             flash("Решение отличается от рекомендации системы: напишите обоснование (не короче 20 символов)")
@@ -240,11 +248,10 @@ def products():
         except (KeyError, ValueError):
             flash("Границы суммы и срока и ставка — числа")
             return redirect(url_for("products"))
-        if not f["name"].strip() or min(nums) <= 0:
-            flash("Укажите название, а границы и ставку — больше нуля")
-            return redirect(url_for("products"))
-        if nums[0] > nums[1] or nums[2] > nums[3]:
-            flash("Нижняя граница суммы и срока не может быть больше верхней")
+        error = validate_product(dict(zip(("min_amount", "max_amount", "min_term", "max_term", "base_rate"), nums)),
+                                 require_grid=True)
+        if not f["name"].strip() or error:
+            flash(error or "Укажите название продукта")
             return redirect(url_for("products"))
         try:
             conn.execute("INSERT INTO products (name, min_amount, max_amount, min_term, max_term, rate) "

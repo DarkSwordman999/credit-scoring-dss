@@ -13,6 +13,7 @@ from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
 from ..models import Application, ConditionRule, Product, StopFactor, StopListEntry, User
 from ..scoring.stopfactors import RULES
+from ..scoring.terms import validate_product
 from ..security import current_user, require
 
 router = APIRouter(prefix="/api/nsi", tags=["Справочники"])
@@ -47,6 +48,9 @@ def products(user: User = Depends(current_user), db: Session = Depends(get_db)):
 def _check_product(body: ProductIn):
     if body.min_amount > body.max_amount or body.min_term > body.max_term:
         raise DomainError("Минимум не может быть больше максимума")
+    error = validate_product(body.model_dump(), require_grid=True)
+    if error:
+        raise DomainError(error)
 
 
 @router.post("/products")
@@ -172,6 +176,8 @@ def save_conditions(body: ConditionsIn, user: User = Depends(POLICY), db: Sessio
             raise DomainError(f"Класса {r.risk_class} нет среди классов риска")
         if r.pdn_from >= r.pdn_to:
             raise DomainError(f"Класс {r.risk_class}: ПДН «от» должен быть меньше «до»")
+        if r.decision != "reject" and r.amount_factor <= 0:
+            raise DomainError(f"Класс {r.risk_class}, ПДН от {r.pdn_from}: одобряющее правило требует положительный множитель суммы")
         by_class.setdefault(r.risk_class, []).append(r)
     for name in names:
         rows = sorted(by_class.get(name, []), key=lambda r: r.pdn_from)

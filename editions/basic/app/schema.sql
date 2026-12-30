@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS applications (
     recommendation    TEXT NOT NULL,        -- approve | reject
     rec_amount        REAL,
     rec_rate          REAL,
+    recommendation_reason TEXT,     -- причина отсутствия допустимых условий (NULL для старых записей)
     -- решение
     status            TEXT NOT NULL DEFAULT 'review',  -- review | approved | rejected
     approved_amount   REAL,

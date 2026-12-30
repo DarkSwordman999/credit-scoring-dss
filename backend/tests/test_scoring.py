@@ -19,7 +19,7 @@ def dossier(**over):
                         "marital_status": "married", "education": "higher", "housing": "own"},
         "client": {"birth_date": (date.today() - timedelta(days=40 * 366)).isoformat(), "citizenship": "РФ"},
         "employment": {"employment_type": "employee", "experience_months": 60, "income_confirmed": 100000},
-        "product": {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000},
+        "product": {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000, "min_term": 1, "max_term": 120},
         "report": {"found": True, "loans_count": 3, "active_loans": 1, "total_debt": 100000,
                    "monthly_payments": 10000, "max_dpd": 0, "current_dpd": 0, "dpd30_12m": 0, "inquiries_6m": 1,
                    "history_months": 60, "bankruptcy": False},
@@ -102,7 +102,7 @@ def test_risk_class_thresholds():
 
 
 def test_matrix_recommendation():
-    prod = {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000}
+    prod = {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000, "min_term": 1, "max_term": 120}
     assert engine.recommend("A", 0.2, 300000, 36, prod, MATRIX) == {
         "recommendation": "approve", "rec_amount": 300000, "rec_term": 36, "rec_rate": 19.9}
     r = engine.recommend("C", 0.6, 300000, 36, prod, MATRIX)

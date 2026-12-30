@@ -1,6 +1,7 @@
 """Оценка заявки: стоп-факторы, ПДН, скоринговая карта, вероятность дефолта, класс риска, рекомендация."""
-import math
 from datetime import date
+
+from terms import choose_terms, validate_product
 
 # Скоринговая карта: для каждой характеристики — интервалы (от, до) и баллы. Больше баллов — ниже риск.
 SCORECARD = {
@@ -89,9 +90,17 @@ def risk_class(pd: float) -> str:
 def evaluate(a: dict, product: dict) -> dict:
     """a — анкета: age, term, amount, income, experience, payments, max_dpd, current_dpd, inquiries, history_months.
     Возвращает оценку и рекомендацию."""
+    normalized = dict(product, base_rate=product["rate"])
+    invalid = validate_product(normalized)
+    if invalid:
+        # An invalid saved product is not a borrower stop factor. The caller must not persist a fabricated PDN.
+        return {"pdn": None, "score": None, "pd": None, "risk_class": None, "factors": [],
+                "stop_factor": None, "recommendation": "reject", "rec_amount": None, "rec_rate": None,
+                "recommendation_reason": invalid}
     a = dict(a, pdn=pdn(a["payments"], a["amount"], product["rate"], a["term"], a["income"]))
     result = {"pdn": round(a["pdn"], 4), "score": None, "pd": None, "risk_class": None, "factors": [],
-              "stop_factor": stop_factor(a), "recommendation": "reject", "rec_amount": None, "rec_rate": None}
+              "stop_factor": stop_factor(a), "recommendation": "reject", "rec_amount": None, "rec_rate": None,
+              "recommendation_reason": None}
     if result["stop_factor"]:
         return result
     s, factors = score(a)
@@ -103,6 +112,9 @@ def evaluate(a: dict, product: dict) -> dict:
     result.update(score=s, pd=round(pd, 5), risk_class=cls, factors=up + down)
     cond = CONDITIONS[cls]
     if cond and a["pdn"] <= cond[2]:
-        amount = max(product["min_amount"], math.floor(a["amount"] * cond[0] / 1000) * 1000)
-        result.update(recommendation="approve", rec_amount=amount, rec_rate=round(product["rate"] + cond[1], 2))
+        selected, reason = choose_terms(normalized, a["amount"], a["term"], cond[0], cond[1])
+        if selected is None:
+            result["recommendation_reason"] = reason
+        else:
+            result.update(recommendation="approve", rec_amount=selected["rec_amount"], rec_rate=selected["rec_rate"])
     return result

@@ -17,7 +17,7 @@ from creditdss.scoring import engine, features, scorecard
 from test_applications import clean_bureau, create, register  # reuse controlled bureau/ABS fixtures
 from test_scoring import dossier, MATRIX, SF
 
-PRODUCT = {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000}
+PRODUCT = {"base_rate": 19.9, "min_amount": 30000, "max_amount": 3000000, "min_term": 1, "max_term": 120}
 # Independent explicit acceptance matrix: low/middle/high PDN.
 EXPECTED = {
     "A": [("approve", 1.0, 0), ("approve", 1.0, 1), ("approve_changed", 0.7, 2)],
@@ -117,6 +117,7 @@ def test_policy_snapshot_migration_keeps_legacy_values(client, login, db_url, se
 @pytest.mark.parametrize("failure", ["connect", "invalid"])
 def test_scoring_fallback_preserves_evidence_and_logs(client, login, session, monkeypatch, failure):
     monkeypatch.setattr(get_settings(), "scoring_url", "http://scoring-service.invalid")
+    monkeypatch.setattr(get_settings(), "scoring_key", "test-scoring")
     def post(url, **kwargs):
         assert url == "http://scoring-service.invalid/score"
         if failure == "connect":

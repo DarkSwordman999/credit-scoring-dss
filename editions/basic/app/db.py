@@ -30,5 +30,9 @@ def close_db(error=None):
 def create_tables(path):
     conn = connect(path)
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+    # Add only the optional explanation field; every pre-existing application is retained.
+    conn.execute("BEGIN IMMEDIATE")
+    if "recommendation_reason" not in {row["name"] for row in conn.execute("PRAGMA table_info(applications)")}:
+        conn.execute("ALTER TABLE applications ADD COLUMN recommendation_reason TEXT")
     conn.commit()
     conn.close()

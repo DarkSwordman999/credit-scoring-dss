@@ -10,7 +10,7 @@ from creditdss.scoring.engine import DEFAULT_CLASSES, DEFAULT_MATRIX
 
 MATRIX = [dict(zip(("risk_class", "pdn_from", "pdn_to", "decision", "amount_factor", "rate_add"), r))
           for r in DEFAULT_MATRIX]
-PROD = {"base_rate": 20.0, "min_amount": 30000, "max_amount": 3000000}
+PROD = {"base_rate": 20.0, "min_amount": 30000, "max_amount": 3000000, "min_term": 1, "max_term": 120}
 
 
 # ---------------------------------------------------------------- классы риска

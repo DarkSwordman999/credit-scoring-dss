@@ -114,3 +114,20 @@ def test_stoplist(client, login):
     assert client.get("/api/nsi/stoplist", headers=login("officer")).status_code == 403
     assert client.delete(f"/api/nsi/stoplist/{eid}", headers=h).json() == {"ok": True}
     assert client.delete(f"/api/nsi/stoplist/{eid}", headers=h).status_code == 404
+
+
+def test_product_without_feasible_grid_and_unrepresentable_amount(client, login):
+    h = login("admin")
+    for i, patch in enumerate(({"min_amount": 10500, "max_amount": 10999.99},
+                               {"min_amount": 10500.001}, {"base_rate": 99.999},
+                               {"max_amount": 10**12})):
+        r = client.post("/api/nsi/products", json=dict(PRODUCT, name=f"Impossible {i}", **patch), headers=h)
+        assert r.status_code == 400, r.text
+    feasible = client.post("/api/nsi/products", json=dict(PRODUCT, name="Grid available", min_amount=10500, max_amount=11000), headers=h)
+    assert feasible.status_code == 200, feasible.text
+
+
+def test_approving_matrix_rule_requires_positive_factor(client, login):
+    rules = [dict(RULES[0], amount_factor=0), *RULES[1:]]
+    r = client.put("/api/nsi/conditions", json={"rules": rules}, headers=login("analyst"))
+    assert r.status_code == 400 and "множитель" in r.json()["detail"]
