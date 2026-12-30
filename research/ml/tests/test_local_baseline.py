@@ -134,6 +134,7 @@ class NumericalFixtures(unittest.TestCase):
             self.assertIsNotNone(value["raw"]["auc"])
         self.assertIsNone(result["stop_factor_count"]["raw"]["brier"])
         self.assertIsNone(result["stop_factor_count"]["raw"]["curve"])
+        self.assertIsNone(result["stop_factor_count"]["raw_risk_class_diagnostics"])
         self.assertIn(result["logreg_same_14"]["selection"]["selected_c"],m.C_VALUES)
         self.assertIn("suppressed",result["expert_card"]["raw_segments"]["channel"]["online"]["status"])
         # JSON must contain no NaN/infinity and no individual rows.
@@ -164,6 +165,15 @@ class NumericalFixtures(unittest.TestCase):
         self.assertIsNone(transform)
         self.assertIn("uncalibrated",info["status"])
         with self.assertRaisesRegex(ValueError,"Insufficient"): m.evaluate_parts({"train":pd.DataFrame({"target":[0,1]})},"platt")
+
+    def test_risk_grade_support_and_ratio(self):
+        y=[1]*30+[0]*90+[1]*20+[0]*20
+        p=[.3]*120+[.03]*40
+        result=m._risk_class_diagnostics(y,p)
+        self.assertAlmostEqual(result["classes"]["E"]["predicted_observed_ratio"],1.2)
+        self.assertTrue(result["classes"]["E"]["ratio_within_exploratory_band"])
+        self.assertEqual(result["classes"]["B"],{"status":"suppressed_insufficient_sample"})
+        self.assertEqual(len(result["cutoff_diagnostics"]),4)
 
     def test_one_class_undefined_ranking(self):
         out=m._rank_report([True,True],[.2,.3],True)

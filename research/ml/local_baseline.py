@@ -25,7 +25,7 @@ from threadpoolctl import threadpool_limits
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
-from creditdss.scoring import features, metrics, scorecard, stopfactors
+from creditdss.scoring import engine, features, metrics, scorecard, stopfactors
 
 TARGET = "90+ days past due within 12 months of issuance"
 FEATURES = tuple(features.LABELS)
@@ -247,9 +247,11 @@ def _rank_report(y, scores, probability=False, include_curve=True):
     auc = metrics.auc(scores,y)
     result = {"n": len(y), "bad": sum(y), "auc": auc, "gini": metrics.gini(auc),
               "ks": metrics.ks(scores,y), "brier": None, "mean_pd": None,
-              "observed_rate": sum(y)/len(y) if y else None, "calibration_fit": None, "curve": None}
+              "observed_rate": sum(y)/len(y) if y else None, "predicted_observed_ratio":None,
+              "calibration_fit": None, "curve": None}
     if probability:
         result.update(brier=metrics.brier(scores,y), mean_pd=float(np.mean(scores)) if scores else None,
+                      predicted_observed_ratio=sum(scores)/sum(y) if sum(y) else None,
                       calibration_fit=metrics.calibration_slope(scores,y),
                       curve=metrics.calibration_curve(scores,y) if include_curve else None)
     return result
@@ -290,6 +292,31 @@ def _segments(part, scores, probability):
                 groups[value] = _rank_report(y, np.asarray(scores)[match], probability, include_curve=False)
         out[feature] = groups
     return out
+
+
+def _risk_class_diagnostics(y, pds):
+    """Fixed default grade thresholds, not a policy approval or eligibility decision."""
+    y = np.asarray(y,dtype=int)
+    pds = np.asarray(pds,dtype=float)
+    classes = {}
+    low = 0.
+    for name, upper in engine.DEFAULT_CLASSES:
+        match = (pds >= low) & (pds < upper) if upper is not None else pds >= low
+        target, forecast = y[match], pds[match]
+        if len(target) < MIN_SEG_N or min(target.sum(),len(target)-target.sum()) < MIN_SEG_CLASS:
+            classes[name] = {"status":"suppressed_insufficient_sample"}
+        else:
+            ratio = float(forecast.sum()/target.sum())
+            classes[name] = {"status":"reported", "n":len(target), "bad":int(target.sum()),
+                             "mean_pd":float(forecast.mean()),"observed_rate":float(target.mean()),
+                             "predicted_observed_ratio":ratio,
+                             "ratio_within_exploratory_band":bool(.8 <= ratio <= 1.25)}
+        if upper is not None:
+            low = upper
+    return {"classes":classes, "thresholds":engine.DEFAULT_CLASSES,
+            "cutoff_diagnostics":[metrics.threshold_metrics(list(map(float,pds)),list(map(bool,y)),upper)
+                                  for _,upper in engine.DEFAULT_CLASSES if upper is not None],
+            "note":"PD threshold diagnostics on issued loans, not realised approval rates or an admission policy"}
 
 
 def _stress_copy(test):
@@ -358,6 +385,8 @@ def evaluate_parts(parts, method):
                       "raw":_rank_report(y,raw,probability),
                       "raw_segments":_segments(test,raw,probability), "calibrated":None,
                       "calibrated_segments":None,
+                      "raw_risk_class_diagnostics":_risk_class_diagnostics(y,raw) if probability else None,
+                      "calibrated_risk_class_diagnostics":None,
                       "stress":{"raw":_stress_report(y,raw,altered,probability),
                                 "calibrated":None,
                                 "missing_input":{"n":len(test),"unscorable":len(missing),
@@ -367,6 +396,7 @@ def evaluate_parts(parts, method):
                 pd_values = transform(raw)
                 report["calibrated"] = _rank_report(y,pd_values,True)
                 report["calibrated_segments"] = _segments(test,pd_values,True)
+                report["calibrated_risk_class_diagnostics"] = _risk_class_diagnostics(y,pd_values)
                 report["stress"]["calibrated"] = _stress_report(y,pd_values,transform(altered),True)
             result[name] = report
     return result
@@ -418,7 +448,8 @@ def main():
                   "versions":{"numpy":np.__version__,"pandas":pd.__version__,"sklearn":sklearn.__version__},
                   "code_sha256":{str(p.relative_to(ROOT)):sha(p) for p in (Path(__file__).resolve(),
                      ROOT/"backend/creditdss/scoring/scorecard.py", ROOT/"backend/creditdss/scoring/stopfactors.py",
-                     ROOT/"backend/creditdss/scoring/metrics.py", ROOT/"backend/creditdss/scoring/features.py")},
+                     ROOT/"backend/creditdss/scoring/metrics.py", ROOT/"backend/creditdss/scoring/features.py",
+                     ROOT/"backend/creditdss/scoring/engine.py")},
                   "coverage":coverage, "models":None}
         if not a.check_only:
             report["models"] = evaluate_parts(parts,plan["calibration"])
