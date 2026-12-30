@@ -1,0 +1,300 @@
+{
+  "after_source_sha256": {
+    "pdf": "63abfbd2a4ef3539e39b00b7f76df8644e1f63b223a3ed6339d164390087d094",
+    "reports": "5fb0c4ba1d4920f240626631f386f6c3f9cf2cc5ca97ed535503bda7e71c977c",
+    "xlsx": "64bcf576150a46067f880772358dab45c39597f5c0e34e3e31b102320bb5d47a"
+  },
+  "baseline": "e7cd161",
+  "baseline_commit": "e7cd16164ad179ce39b9e8b4d061ee1fe5649593",
+  "cases": [
+    {
+      "applications": 10000,
+      "modes": {
+        "applications": {
+          "after": {
+            "max_peak_rss_mib": 104.44921875,
+            "median_seconds": 0.11636613700011367,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.3671875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.11636613700011367,
+                "selects": 12
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.44921875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.13430895599958603,
+                "selects": 12
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.375,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.11549635699975624,
+                "selects": 12
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 128.953125,
+            "median_seconds": 0.6015380729995741,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 128.94140625,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.5215572600000087,
+                "selects": 21
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 128.93359375,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.6709703209999134,
+                "selects": 21
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 128.953125,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.6015380729995741,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "decisions": {
+          "after": {
+            "max_peak_rss_mib": 102.1875,
+            "median_seconds": 0.05883827000070596,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.05502669500037882,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.08394317100010085,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.05883827000070596,
+                "selects": 3
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 132.09375,
+            "median_seconds": 0.6275205769998138,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.09375,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.6275205769998138,
+                "selects": 23
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.0625,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.6375177200006874,
+                "selects": 23
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.05859375,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.6075554740000371,
+                "selects": 23
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "pdf": {
+          "after": {
+            "max_peak_rss_mib": 113.30859375,
+            "median_seconds": 1.3844555149998996,
+            "runs": [
+              {
+                "file_bytes": 329950,
+                "logical_sha256": "5583c3ebaaf684aaac3afdbc245ef161f7fa567b840d4a2a22a820073ef0d808",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 113.30859375,
+                "rss_before_mib": 102.1875,
+                "seconds": 1.3844555149998996,
+                "selects": 4
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 135.7109375,
+            "median_seconds": 1.8487343940005303,
+            "runs": [
+              {
+                "file_bytes": 329950,
+                "logical_sha256": "5583c3ebaaf684aaac3afdbc245ef161f7fa567b840d4a2a22a820073ef0d808",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 135.7109375,
+                "rss_before_mib": 102.1875,
+                "seconds": 1.8487343940005303,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "portfolio": {
+          "after": {
+            "max_peak_rss_mib": 102.1875,
+            "median_seconds": 0.034870221000346646,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.03187272099967231,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.034870221000346646,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.044885799000439874,
+                "selects": 1
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 110.62890625,
+            "median_seconds": 0.20019767500070884,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 110.62890625,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.22510235600020678,
+                "selects": 8
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 110.50390625,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.19597303099999408,
+                "selects": 8
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 110.53125,
+                "rss_before_mib": 102.1875,
+                "seconds": 0.20019767500070884,
+                "selects": 8
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "xlsx": {
+          "after": {
+            "max_peak_rss_mib": 102.1875,
+            "median_seconds": 1.5521163319999687,
+            "runs": [
+              {
+                "file_bytes": 415637,
+                "logical_sha256": "cfd1b08d239b6f8fa3c61240e276cd563b9a46e9f0972db6b1194d4107a5ecdd",
+                "output_rows_including_headers_when_xlsx": 10017,
+                "peak_rss_mib": 102.1875,
+                "rss_before_mib": 102.1875,
+                "seconds": 1.5521163319999687,
+                "selects": 12
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 142.66015625,
+            "median_seconds": 68.24653293900064,
+            "runs": [
+              {
+                "file_bytes": 415724,
+                "logical_sha256": "cfd1b08d239b6f8fa3c61240e276cd563b9a46e9f0972db6b1194d4107a5ecdd",
+                "output_rows_including_headers_when_xlsx": 10017,
+                "peak_rss_mib": 142.66015625,
+                "rss_before_mib": 102.1875,
+                "seconds": 68.24653293900064,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "actual_outputs",
+          "logical_equal": true
+        }
+      }
+    }
+  ],
+  "cpu_count": 9,
+  "engine": "sqlite",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "status": "incomplete",
+  "workload": "deterministic_engineering_fixture_not_ml_not_real_applicants"
+}

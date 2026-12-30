@@ -1,0 +1,592 @@
+{
+  "after_source_sha256": {
+    "pdf": "63abfbd2a4ef3539e39b00b7f76df8644e1f63b223a3ed6339d164390087d094",
+    "reports": "65951399486415034f67e691d8b81ac522db0f2d933e96efe400560114d30641",
+    "xlsx": "64bcf576150a46067f880772358dab45c39597f5c0e34e3e31b102320bb5d47a"
+  },
+  "baseline": "e7cd161",
+  "baseline_commit": "e7cd16164ad179ce39b9e8b4d061ee1fe5649593",
+  "cases": [
+    {
+      "applications": 10000,
+      "database_version": "3.55.0",
+      "modes": {
+        "applications": {
+          "after": {
+            "max_peak_rss_mib": 104.68359375,
+            "median_seconds": 0.21936840999933338,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.6640625,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.19926567600032286,
+                "selects": 12
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.68359375,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.2211158889995204,
+                "selects": 12
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 104.64453125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.21936840999933338,
+                "selects": 12
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 129.203125,
+            "median_seconds": 0.7955076540001755,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 129.203125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.8527643050001643,
+                "selects": 21
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 129.09765625,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.7955076540001755,
+                "selects": 21
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "263cee30b1cebd1c13d4acd5bb505615e9a0096db67ff47c4443e7a5b1f9339d",
+                "output_rows_including_headers_when_xlsx": 10008,
+                "peak_rss_mib": 129.171875,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.6967374019995987,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "decisions": {
+          "after": {
+            "max_peak_rss_mib": 102.0078125,
+            "median_seconds": 0.10043592700003501,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.09004963299958035,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.10043592700003501,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.11640275500030839,
+                "selects": 3
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 132.28515625,
+            "median_seconds": 0.7341936330003591,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.02734375,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.7025198909996107,
+                "selects": 23
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.046875,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.7341936330003591,
+                "selects": 23
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "972e6d8bf4e46a4a163826681eef52de039319120cc1471a4ef6bf30e576eac7",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 132.28515625,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.7426937830005045,
+                "selects": 23
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "pdf": {
+          "after": {
+            "max_peak_rss_mib": 112.91796875,
+            "median_seconds": 1.415688166000109,
+            "runs": [
+              {
+                "file_bytes": 329951,
+                "logical_sha256": "5583c3ebaaf684aaac3afdbc245ef161f7fa567b840d4a2a22a820073ef0d808",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 112.91796875,
+                "rss_before_mib": 102.0078125,
+                "seconds": 1.415688166000109,
+                "selects": 4
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 135.0390625,
+            "median_seconds": 1.7843577920002645,
+            "runs": [
+              {
+                "file_bytes": 329951,
+                "logical_sha256": "5583c3ebaaf684aaac3afdbc245ef161f7fa567b840d4a2a22a820073ef0d808",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 135.0390625,
+                "rss_before_mib": 102.0078125,
+                "seconds": 1.7843577920002645,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "portfolio": {
+          "after": {
+            "max_peak_rss_mib": 102.0078125,
+            "median_seconds": 0.04301621100057673,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.046604807999756304,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.039663607000875345,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.04301621100057673,
+                "selects": 1
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 111.04296875,
+            "median_seconds": 0.25251533499977086,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 110.65625,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.25251533499977086,
+                "selects": 8
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 111.04296875,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.26977113300017663,
+                "selects": 8
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "2064d07ddd6567711a794c848642b4a59ec680d98b8ac3ced0232a1e41d217f2",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 110.62109375,
+                "rss_before_mib": 102.0078125,
+                "seconds": 0.2234154600000693,
+                "selects": 8
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "xlsx": {
+          "after": {
+            "max_peak_rss_mib": 102.0078125,
+            "median_seconds": 1.7677961710005548,
+            "runs": [
+              {
+                "file_bytes": 415636,
+                "logical_sha256": "cfd1b08d239b6f8fa3c61240e276cd563b9a46e9f0972db6b1194d4107a5ecdd",
+                "output_rows_including_headers_when_xlsx": 10017,
+                "peak_rss_mib": 102.0078125,
+                "rss_before_mib": 102.0078125,
+                "seconds": 1.7677961710005548,
+                "selects": 12
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 142.66015625,
+            "median_seconds": 68.24653293900064,
+            "reused_evidence_name": "report-scale-sqlite-10k-partial-20261230.json",
+            "reused_evidence_sha256": "3d5d3487ad96e6fc8f3c8ec27935f11f6ec1bec3ed36699414f8ff61939ac4bb",
+            "runs": [
+              {
+                "file_bytes": 415724,
+                "logical_sha256": "cfd1b08d239b6f8fa3c61240e276cd563b9a46e9f0972db6b1194d4107a5ecdd",
+                "output_rows_including_headers_when_xlsx": 10017,
+                "peak_rss_mib": 142.66015625,
+                "rss_before_mib": 102.1875,
+                "seconds": 68.24653293900064,
+                "selects": 21
+              }
+            ]
+          },
+          "comparison": "actual_outputs",
+          "logical_equal": true
+        }
+      }
+    },
+    {
+      "applications": 100000,
+      "database_version": "3.55.0",
+      "modes": {
+        "applications": {
+          "after": {
+            "max_peak_rss_mib": 139.41796875,
+            "median_seconds": 2.7898274500003026,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 139.41796875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.783575643000404,
+                "selects": 102
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 139.2890625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.849058299999342,
+                "selects": 102
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 139.3515625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.7898274500003026,
+                "selects": 102
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 408.16796875,
+            "median_seconds": 5.658381307000127,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 408.03125,
+                "rss_before_mib": 102.2578125,
+                "seconds": 5.658381307000127,
+                "selects": 201
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 408.16796875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 5.5610812609993445,
+                "selects": 201
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "a225b7c2aa2813c8c0f6bbc34f30c9e24fcb60e28dcec41d4c0b96488b9a09f3",
+                "output_rows_including_headers_when_xlsx": 100008,
+                "peak_rss_mib": 407.91015625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 6.446196543000042,
+                "selects": 201
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "decisions": {
+          "after": {
+            "max_peak_rss_mib": 106.30859375,
+            "median_seconds": 0.5326166630002263,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 106.30859375,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.5326166630002263,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 106.16796875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.5177018680005858,
+                "selects": 3
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 106.26171875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.5385110509996593,
+                "selects": 3
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 438.60546875,
+            "median_seconds": 6.3030502550000165,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 438.50390625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 6.860691496000072,
+                "selects": 203
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 438.60546875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 6.3030502550000165,
+                "selects": 203
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "8a80460b914ce4f74801cf2b93aaed4dd71373c34e0218777331a6ddfea13a13",
+                "output_rows_including_headers_when_xlsx": 6,
+                "peak_rss_mib": 438.53515625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 5.660998033999931,
+                "selects": 203
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "pdf": {
+          "after": {
+            "max_peak_rss_mib": 113.05078125,
+            "median_seconds": 1.2378070650001973,
+            "runs": [
+              {
+                "file_bytes": 329336,
+                "logical_sha256": "1398e8d8c32d2b2582364a5923aa6911a609ebc36eebf9eee78a5ad9021e51f0",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 113.05078125,
+                "rss_before_mib": 102.2578125,
+                "seconds": 1.2378070650001973,
+                "selects": 4
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 408.0546875,
+            "median_seconds": 6.348066167999605,
+            "runs": [
+              {
+                "file_bytes": 329336,
+                "logical_sha256": "1398e8d8c32d2b2582364a5923aa6911a609ebc36eebf9eee78a5ad9021e51f0",
+                "output_rows_including_headers_when_xlsx": 3008,
+                "peak_rss_mib": 408.0546875,
+                "rss_before_mib": 102.2578125,
+                "seconds": 6.348066167999605,
+                "selects": 201
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "portfolio": {
+          "after": {
+            "max_peak_rss_mib": 102.44140625,
+            "median_seconds": 0.15188920000036887,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.328125,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.18682962499951827,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.44140625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.15188920000036887,
+                "selects": 1
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 102.40234375,
+                "rss_before_mib": 102.2578125,
+                "seconds": 0.1418884220001928,
+                "selects": 1
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": 216.5234375,
+            "median_seconds": 2.3384277340001063,
+            "runs": [
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 216.37890625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.3384277340001063,
+                "selects": 68
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 216.5234375,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.4908768390005207,
+                "selects": 68
+              },
+              {
+                "file_bytes": null,
+                "logical_sha256": "3399852ca8f1cc317fbfb96147d9e473a6e34179e30f5ebf325d2ffb50f44ffa",
+                "output_rows_including_headers_when_xlsx": 2,
+                "peak_rss_mib": 216.39453125,
+                "rss_before_mib": 102.2578125,
+                "seconds": 2.17610317100025,
+                "selects": 68
+              }
+            ]
+          },
+          "comparison": "exact_logical_report",
+          "logical_equal": true
+        },
+        "xlsx": {
+          "after": {
+            "max_peak_rss_mib": 108.015625,
+            "median_seconds": 17.894098320000012,
+            "runs": [
+              {
+                "file_bytes": 4072003,
+                "logical_sha256": "d1fb44f9e97899f605fde635468d6bd010e6c0346d7bf47ad837198a6b5ad453",
+                "output_rows_including_headers_when_xlsx": 100017,
+                "peak_rss_mib": 108.015625,
+                "rss_before_mib": 102.2578125,
+                "seconds": 17.894098320000012,
+                "selects": 102
+              }
+            ]
+          },
+          "before": {
+            "max_peak_rss_mib": null,
+            "median_seconds": null,
+            "runs": [
+              {
+                "budget_seconds": 60,
+                "status": "timeout",
+                "wall_seconds_at_least": 60.08703019800032
+              }
+            ]
+          },
+          "before_json_expected_cells": {
+            "file_bytes": null,
+            "logical_sha256": "d1fb44f9e97899f605fde635468d6bd010e6c0346d7bf47ad837198a6b5ad453",
+            "output_rows_including_headers_when_xlsx": 100017,
+            "peak_rss_mib": 407.76953125,
+            "rss_before_mib": 102.2578125,
+            "seconds": 5.969259063999743,
+            "selects": 201
+          },
+          "comparison": "expected_cells_from_legacy_report_vs_actual_new_xlsx; old_xlsx_timed_out",
+          "logical_equal": true
+        }
+      }
+    }
+  ],
+  "cpu_count": 9,
+  "engine": "sqlite",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "status": "completed",
+  "workload": "deterministic_engineering_fixture_not_ml_not_real_applicants"
+}
