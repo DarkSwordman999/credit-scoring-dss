@@ -58,8 +58,16 @@ with httpx.Client(base_url="http://127.0.0.1:8000", timeout=40, trust_env=False)
     auth_headers = {"Authorization": "Bearer " + auth.json()["access_token"]}
     created = api.post("/api/applications", json=body, headers=auth_headers)
     created.raise_for_status()
-    aid = created.json()["id"]
-    registered = api.post(f"/api/applications/{aid}/register", headers=auth_headers)
+    draft = created.json()
+    aid = draft["id"]
+    revision = draft["revision_id"]
+    assert type(revision) is int and revision > 0
+    # Registration must bind the freshly reviewed revision. A stale/missing
+    # revision is rejected without creating a score or consuming the draft.
+    stale = api.post(f"/api/applications/{aid}/register", headers=auth_headers)
+    assert stale.status_code == 409
+    registered = api.post(f"/api/applications/{aid}/register",
+                          params={"expected_revision_id": revision}, headers=auth_headers)
     registered.raise_for_status()
     score = registered.json()["scoring"]
     assert score["recommendation"] == "reject" and score["pd"] is None
