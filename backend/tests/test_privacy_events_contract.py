@@ -164,6 +164,7 @@ def test_privacy_migration_keeps_legacy_source_and_chain(client, login, session,
     db.engine().dispose()
     cfg = migrate.alembic_config(db_url)
     cfg.attributes["allow_disposable_privacy_events_downgrade"] = True
+    cfg.attributes["allow_disposable_audit_chain_downgrade"] = True
     command.downgrade(cfg, "0006_policy_snapshot")
     command.upgrade(cfg, "head")
     db.engine().dispose()
