@@ -71,6 +71,8 @@ The scorecard **underestimated defaults** in a [separate synthetic portfolio che
 | Public showcase | Anonymous read-only mode; hosting configuration is a separate step | [Public mode](docs/PUBLIC_DEMO.md) |
 | Mathematical invariants and load | Deterministic formula/policy audit; 100-user isolated load test | [Mathematical audit](research/docs/SCORECARD_MATH_AUDIT.md), [Locust benchmark and audit chain](docs/benchmarks/CREDITDSS_LOAD_20261230.md) |
 | Independent audit remediation | Consistent primary scoring, PSI, valid credit terms, document recovery and resilient forms | [Evidence and remaining limitations (RU)](docs/AUDIT_REMEDIATION_20261230.md) |
+| Registry and durable scoring queue | 20 concurrent readers, 100k engineering-test applications: p95 832 → 510 ms; opt-in queue preserves history and avoids duplicate scores | [Registry benchmark](docs/benchmarks/CREDITDSS_REGISTRY_SCALE_20261230.md), [queue](docs/SCORING_DURABLE_QUEUE.md), [integration evidence (RU)](docs/INTEGRATION_REGISTRY_QUEUE_WINDOWS_20261230.md) |
+| Portable package | Linux PyInstaller: 12/12 smoke checks, including migration 0005→0009 and restore; actual Windows EXE is checked separately in CI | [Verification (RU)](docs/WINDOWS_RELEASE_VERIFICATION.md) |
 | Synthetic history | Workflow testing only, not bank model training | [Demo generation](docs/DEMO_DATA.md) |
 
 ## Scoring and review
