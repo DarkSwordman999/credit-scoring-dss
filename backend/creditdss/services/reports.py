@@ -106,20 +106,33 @@ def _application_details(db, start, end, masked, limit=None, after=None, include
     # exports even the full last/first/middle name never crosses the DB boundary.
     names = [func.substr(Client.last_name, 1, 1).label("name_initial")] if masked else [
         Client.last_name, Client.first_name, Client.middle_name]
-    query = (select(Application.id, Application.number, Application.created_at, *names,
-                    Product.name.label("product_name"), Application.amount, Application.term_months,
-                    ScoringResult.risk_class, ScoringResult.recommendation, Application.status)
-             .select_from(Application).join(Client, Client.id == Application.client_id)
-             .join(Product, Product.id == Application.product_id).outerjoin(ScoringResult, _latest_scoring_condition())
-             .where(Application.created_at >= start, Application.created_at <= end)
-             .order_by(Application.created_at, Application.id))
+    # Select a finite application page BEFORE looking up scoring results. On
+    # PostgreSQL the former outer correlated join could re-plan badly after a
+    # keyset cursor and repeatedly scan a large scoring relation. Reuse an
+    # explicitly materialized bounded page and aggregate only its score IDs.
+    base = (select(Application.id, Application.number, Application.created_at, Application.client_id,
+                   Application.product_id, Application.amount, Application.term_months, Application.status)
+            .where(Application.created_at >= start, Application.created_at <= end)
+            .order_by(Application.created_at, Application.id))
     last = after
     remaining = limit
     while remaining is None or remaining > 0:
         size = min(PAGE_SIZE, remaining) if remaining is not None else PAGE_SIZE
-        page = query if last is None else query.where(
+        bounded = base if last is None else base.where(
             tuple_(Application.created_at, Application.id) > tuple_(literal(last[0]), literal(last[1])))
-        rows = db.execute(page.limit(size)).all()
+        page = bounded.limit(size).cte("report_page").prefix_with("MATERIALIZED", dialect="postgresql")
+        latest = (select(ScoringResult.application_id, func.max(ScoringResult.id).label("score_id"))
+                  .join(page, page.c.id == ScoringResult.application_id)
+                  .group_by(ScoringResult.application_id).subquery())
+        query = (select(page.c.id, page.c.number, page.c.created_at, *names,
+                        Product.name.label("product_name"), page.c.amount, page.c.term_months,
+                        ScoringResult.risk_class, ScoringResult.recommendation, page.c.status)
+                 .select_from(page).join(Client, Client.id == page.c.client_id)
+                 .join(Product, Product.id == page.c.product_id)
+                 .outerjoin(latest, latest.c.application_id == page.c.id)
+                 .outerjoin(ScoringResult, ScoringResult.id == latest.c.score_id)
+                 .order_by(page.c.created_at, page.c.id))
+        rows = db.execute(query).all()
         for a in rows:
             if masked:
                 name = (a.name_initial or "") + "***"
