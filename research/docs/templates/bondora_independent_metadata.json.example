@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "synthetic": null,
+  "source_kind": "",
+  "target_definition": "Bondora annual default indicator within 12 calendar months of issuance (not verified DPD90)",
+  "population": "",
+  "license_scope": "",
+  "lawful_access_confirmed": false,
+  "written_ml_permission_confirmed": false,
+  "pseudonymized": false,
+  "stable_borrower_and_related_group_keys_verified": false,
+  "feature_lineage_verified": false,
+  "complete_outcome_window_verified": false,
+  "independent_final_nonuse_verified": false,
+  "source_reference": "",
+  "source_version": "",
+  "license_reference": "",
+  "verified_by": "",
+  "independent_final_registry_reference": "",
+  "as_of": "",
+  "csv_sha256": "",
+  "feature_lineage": {
+    "issued_amount": {
+      "source": "",
+      "definition": "",
+      "availability_basis": ""
+    },
+    "initial_loan_duration": {
+      "source": "",
+      "definition": "",
+      "availability_basis": ""
+    },
+    "combined_income": {
+      "source": "",
+      "definition": "",
+      "availability_basis": ""
+    },
+    "country": {
+      "source": "",
+      "definition": "",
+      "availability_basis": ""
+    }
+  }
+}

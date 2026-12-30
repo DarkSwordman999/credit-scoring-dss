@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "protocol": {
+    "seed": 42,
+    "families": [
+      "woe_logreg",
+      "logreg",
+      "adaboost",
+      "hist_gradient_boost"
+    ],
+    "comparator": "logreg",
+    "family_selection": "selection_log_loss",
+    "weight_fit": "simplex_weight_log_loss",
+    "calibration": "platt_positive_slope",
+    "minimum_class_rows": 100,
+    "minimum_class_groups": 50,
+    "maximum_input_rows": 300000,
+    "historical_excluded_issuance_window": [
+      "2025-07-01T00:00:00Z",
+      "2025-11-01T00:00:00Z"
+    ],
+    "earliest_final_issuance": "2025-11-05T00:00:00Z",
+    "missing_policy": "exclude_complete_case",
+    "temporal_gap_calendar_years": 1
+  },
+  "windows": {
+    "train": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "weight": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "selection": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "calibration": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "final": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ]
+  }
+}
