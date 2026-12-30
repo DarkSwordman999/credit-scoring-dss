@@ -79,7 +79,7 @@ def score(body: ScoreIn, x_service_key: str = Header(default="")):
     if body.snapshot is None and body.snapshot_sha256 is None:
         return _evaluate(body.application_id)
     if not get_settings().scoring_key:
-        raise HTTPException(503, "Скоринг snapshot требует настроенного ключа сервиса")
+        raise HTTPException(403, "Скоринг snapshot требует настроенного ключа сервиса")
     if body.snapshot is None or body.snapshot_sha256 is None or not re.fullmatch(r"[a-f0-9]{64}", body.snapshot_sha256):
         raise DomainError(scoring_snapshot.BAD_INPUT, 422)
     snapshot = scoring_snapshot.Snapshot.from_payload(body.snapshot)

@@ -178,3 +178,26 @@ def test_privacy_migration_keeps_legacy_source_and_chain(client, login, session,
         assert old.event_code is None and old.correlation_id is None
     with db.engine().connect() as con:
         assert verify(con, anchor_count=anchor["chained_count"], anchor_sha256=anchor["head_sha256"])["valid"]
+
+
+def test_remote_key_misconfiguration_not_mistaken_for_outage(client, login, session, monkeypatch, clean_bureau):
+    from fastapi.testclient import TestClient
+    from creditdss import scoring_service
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "scoring_url", "http://scoring.invalid")
+    monkeypatch.setattr(settings, "scoring_key", "test-key")
+    with TestClient(scoring_service.app) as remote:
+        def mock_post(url, **kw):
+            # Two deployment configurations: API has key, scorer has none.
+            with monkeypatch.context() as remote_env:
+                remote_env.setattr(settings, "scoring_key", "")
+                result = remote.post("/score", json=kw["json"], headers=kw["headers"])
+                assert result.status_code == 403
+                return result
+        monkeypatch.setattr(httpx, "post", mock_post)
+        aid = create(client, login)["id"]
+        result = register(client, login, aid)
+    assert result.status_code == 503
+    assert session.query(ScoringResult).filter_by(application_id=aid).count() == 0
+    assert session.get(Application, aid).status == "draft"
