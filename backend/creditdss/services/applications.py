@@ -15,8 +15,9 @@ from ..errors import Conflict, DomainError
 from ..models import (FINAL_STATUSES, RECOMMENDATIONS, STATUSES, AbsData, Application, BkiRequest, Client, Consent, CreditReport,
                       Decision, Employment, Loan, Notification, Product, ScoringResult, StopListEntry, User,
                       Verification)
-from . import integration, scoring_client, history
+from . import financial_terms, integration, scoring_client, history
 from .privacy_events import REFUSAL_REASONS
+from ..scoring.terms import validate_terms
 
 PASSPORT_SERIES = re.compile(r"^\d{4}$")
 PASSPORT_NUMBER = re.compile(r"^\d{6}$")
@@ -375,32 +376,29 @@ def rescore(db: Session, user: User, app: Application) -> ScoringResult:
 
 # ---------------------------------------------------------------- решения (ПР 7-8, вариант «Принять решение»)
 
-def _differs(sr: ScoringResult, outcome: str, amount, rate) -> bool:
-    if sr is None:
-        return True
-    if outcome != sr.recommendation:
-        return True
-    if outcome in ("approve", "approve_changed"):
-        if sr.rec_amount is not None and amount is not None and float(amount) > float(sr.rec_amount) + 0.005:
-            return True
-        if sr.rec_rate is not None and rate is not None and float(rate) < float(sr.rec_rate) - 0.005:
-            return True
-    return False
-
-
-def _check_terms(db: Session, app: Application, outcome: str, amount, term, rate, *, product_constraints=None) -> None:
-    if outcome not in ("approve", "approve_changed"):
+def _check_terms(db: Session, app: Application, outcome: str, amount, term, rate, *,
+                 product_constraints=None) -> None:
+    if outcome not in financial_terms.APPROVALS:
         return
-    prod = product_constraints if product_constraints is not None else history.product_for(db, app)
     if amount is None or term is None or rate is None:
         raise DomainError("Для одобрения укажите сумму, срок и ставку")
-    if not float(prod["min_amount"]) <= float(amount) <= float(prod["max_amount"]):
-        raise DomainError("Сумма вне диапазона продукта")
-    if not prod["min_term"] <= int(term) <= prod["max_term"]:
-        raise DomainError("Срок вне диапазона продукта")
-    if not 0 < float(rate) < 100:
-        raise DomainError("Неверная ставка")
+    if product_constraints is None:
+        from . import history
+        product_constraints = history.product_for(db, app)
+    error = validate_terms(product_constraints, amount, term, rate)
+    if error:
+        raise DomainError(error)
 
+
+def _require_decision_comment(db: Session, sr: ScoringResult | None, outcome: str, amount, term, rate,
+                              comment: str) -> None:
+    min_len = int(appsettings.get(db, "comment_min"))
+    reasons, proposed = financial_terms.proposed_override(sr, outcome, amount, term, rate)
+    if reasons and len(comment) < min_len:
+        raise DomainError(f"Решение отличается от рекомендации системы или требует проверки нагрузки: "
+                          f"нужен комментарий не короче {min_len} символов (С-11)",
+                          data={"override_reasons": reasons, "proposed_terms": proposed,
+                                "comment_min": min_len, "policy": financial_terms.POLICY})
 
 def _refusal_code(outcome: str, code: str | None) -> str | None:
     if outcome != "reject":
@@ -439,10 +437,7 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
                   {"статус": ["review", "docs_required"], "комментарий": [None, comment]})
         return d
     _check_terms(db, app, outcome, amount, term, rate)
-    min_len = int(appsettings.get(db, "comment_min"))
-    if _differs(sr, outcome, amount, rate) and len(comment) < min_len:
-        raise DomainError(f"Решение отличается от рекомендации системы: нужен комментарий не короче "
-                          f"{min_len} символов (С-11)")
+    _require_decision_comment(db, sr, outcome, amount, term, rate, comment)
     over_limit = outcome != "reject" and user.limit_amount is not None and float(amount) > float(user.limit_amount)
     d = Decision(application_id=app.id, scoring_result_id=sr.id, application_revision_id=sr.application_revision_id,
                  user_id=user.id, stage="underwriter",
@@ -474,10 +469,7 @@ def committee_decide(db: Session, user: User, app: Application, outcome: str, am
     sr = history.reviewed_result(db, app, reviewed_scoring_id,
                                  require_revision=outcome in ("approve", "approve_changed"))
     _check_terms(db, app, outcome, amount, term, rate)
-    min_len = int(appsettings.get(db, "comment_min"))
-    if _differs(sr, outcome, amount, rate) and len(comment) < min_len:
-        raise DomainError(f"Решение отличается от рекомендации системы: нужен комментарий не короче "
-                          f"{min_len} символов (С-11)")
+    _require_decision_comment(db, sr, outcome, amount, term, rate, comment)
     if outcome != "reject" and user.limit_amount is not None and float(amount) > float(user.limit_amount):
         raise DomainError("Сумма превышает и ваш лимит полномочий")
     d = Decision(application_id=app.id, scoring_result_id=sr.id, application_revision_id=sr.application_revision_id,

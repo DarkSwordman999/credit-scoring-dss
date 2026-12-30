@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from .. import audit
+from .. import appsettings, audit
 from ..config import get_settings
 from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
@@ -25,7 +25,7 @@ from ..models import (FINAL_STATUSES, MODEL_STATUSES, RECOMMENDATIONS, ROLES, ST
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
-from ..services import applications as svc, history as application_history
+from ..services import applications as svc, history as application_history, financial_terms
 from ..services.privacy_events import notification_view
 
 router = APIRouter(prefix="/api/applications", tags=["Заявки"])
@@ -293,6 +293,15 @@ def card(db: Session, app: Application, user: User) -> dict:
     loan = db.query(Loan).filter_by(application_id=app.id).first()
     intent = application_history.pending_issuance(db, app.id)
     sr = scorings[0] if scorings else None
+    decisions = db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()
+    final = next((d for d in reversed(decisions) if d.outcome in ("approve", "approve_changed", "reject")), None)
+    reviewed = sr if final is None else next((sc for sc in scorings if sc.id == getattr(final, "scoring_result_id", None)), None)
+    # A legacy final decision may have terms but no proof of which score was reviewed.
+    draft_terms = (app.amount, app.term_months, app.product.base_rate) if app.status == "draft" else None
+    terms_comparison = financial_terms.comparison(reviewed if reviewed is not None else sr, final,
+                                                  comment_min=int(appsettings.get(db, "comment_min")),
+                                                  legacy_unlinked=final is not None and reviewed is None,
+                                                  draft_terms=draft_terms)
     # Only a boolean for an already accessible card; no extra application identifiers or PII.
     active = db.get(ApplicationActiveClient, app.client_id) if app.status not in FINAL_STATUSES else None
     return {
@@ -326,6 +335,7 @@ def card(db: Session, app: Application, user: User) -> dict:
         "verifications": [{"check": v.check, "passed": v.passed, "message": "***" if masked else v.message}
                           for v in db.query(Verification).filter_by(application_id=app.id).all()],
         "scoring": None if sr is None else _scoring_out(sr),
+        "terms_comparison": terms_comparison,
         "scoring_history": [{"id": s.id, "created_at": s.created_at, "pd": s.pd, "risk_class": s.risk_class,
                              "recommendation": s.recommendation, "model_version": s.model.version if s.model else None,
                              "fallback": s.fallback, "policy_snapshot": s.policy_snapshot,
@@ -335,7 +345,7 @@ def card(db: Session, app: Application, user: User) -> dict:
                        "amount": float(d.amount) if d.amount is not None else None, "term_months": d.term_months,
                        "rate": d.rate, "comment": "***" if masked else d.comment, "refusal_reason_code": d.refusal_reason_code,
                        "created_at": d.created_at, "user": d.user.full_name}
-                      for d in db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()],
+                      for d in decisions],
         "issuance": None if intent is None else {"operation_id": intent.operation_id, "snapshot": intent.snapshot,
                                              "status": "confirmed" if loan and loan.issuance_intent_id == intent.id else "pending_reconciliation"},
         "loan": None if loan is None else {"contract_number": loan.contract_number, "issued_at": loan.issued_at,
