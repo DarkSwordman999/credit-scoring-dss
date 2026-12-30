@@ -8,7 +8,7 @@ on:
 jobs:
   backend:
     name: Бэкенд — тесты (SQLite и PostgreSQL)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       redis:
         image: redis:7-alpine
