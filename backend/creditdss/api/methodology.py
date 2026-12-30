@@ -11,7 +11,7 @@ from ..db import get_db, get_db_long
 from ..models import MODEL_STATUSES, MonitoringReport, ScoringModel, User
 from ..scoring import features as feat, pilot
 from ..security import require
-from ..services import methodology as svc
+from ..services import methodology as svc, stability
 
 router = APIRouter(prefix="/api/models", tags=["Методика оценки"])
 
@@ -58,7 +58,7 @@ def monitoring(user: User = Depends(VIEW), db: Session = Depends(get_db)):
              "n_matured": r.n_matured, "gini": r.gini, "gini_ref": r.gini_ref, "default_rate": r.default_rate,
              "alerts": r.alerts, "created_at": r.created_at,
              "pd_monitor": (r.details or {}).get("pd_monitor"), "overrides": (r.details or {}).get("overrides"),
-             "ks": (r.details or {}).get("retrospective_ks"), "psi_status": (r.details or {}).get("psi_status")}
+             "ks": (r.details or {}).get("retrospective_ks"), **stability.report_fields(r)}
             for r in db.query(MonitoringReport).order_by(MonitoringReport.period.desc(), MonitoringReport.id.desc())
             .limit(60).all()]
 
@@ -73,7 +73,7 @@ def run_monitoring(body: MonitorIn, user: User = Depends(ANALYST), db: Session =
     db.commit()
     return {"period": rep.period, "psi": rep.psi, "gini": rep.gini, "alerts": rep.alerts,
             "pd_monitor": rep.details["pd_monitor"], "overrides": rep.details["overrides"],
-            "ks": rep.details["retrospective_ks"], "psi_status": rep.details["psi_status"]}
+            "ks": rep.details["retrospective_ks"], **stability.report_fields(rep), "n_scored": rep.n_scored}
 
 
 @router.get("/{model_id}", summary="Версия методики с параметрами")

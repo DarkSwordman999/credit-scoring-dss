@@ -1,5 +1,6 @@
 """Метрики качества и стабильности (С-13, С-15): ROC AUC, Gini, KS, PSI."""
 import math
+from bisect import bisect_right
 
 
 def auc(scores: list[float], bad: list[bool]) -> float | None:
@@ -59,24 +60,68 @@ def evaluate(pds: list[float], bad: list[bool]) -> dict:
             "ks": None if (k := ks(pds, bad)) is None else round(k, 4)}
 
 
+PSI_VERSION = 2
+PSI_SCALE = 1_000_000
+PSI_FLOOR = 1e-4
+
+
+def _psi_units(values):
+    """Integer PD grid, identical in reference and comparison; no float edge mismatch."""
+    if any(type(p) not in (int, float) or not math.isfinite(p) or not 0 <= p <= 1 for p in values):
+        raise ValueError("Invalid PD for PSI")
+    return [round(p * PSI_SCALE) for p in values]
+
+
+def _psi_counts(units, edges):
+    counts = [0] * (len(edges) + 1)
+    for value in units:
+        counts[bisect_right(edges, value)] += 1
+    return counts
+
+
+def psi_reference(reference: list[float], bins: int = 10) -> dict:
+    """Persist unique reference edges and all counts, not a random sample of PDs."""
+    if type(bins) is not int or bins < 2:
+        raise ValueError("Invalid PSI bins")
+    ref = sorted(_psi_units(reference))
+    n = len(ref)
+    edges = sorted({ref[n * k // bins] for k in range(1, bins)}) if n >= bins else []
+    # Constant reference must have an exact-value bin and two tails; otherwise
+    # every upward (or downward) shift is invisible. Also keep a distinct upper
+    # tail when a heavy tie puts the final quantile on the reference maximum.
+    if edges and edges[-1] == ref[-1]:
+        edges.append(ref[-1] + 1)
+    return {"version": PSI_VERSION, "scale": PSI_SCALE, "bins": bins,
+            "floor": PSI_FLOOR, "n": n, "edges": edges, "counts": _psi_counts(ref, edges)}
+
+
+def valid_psi_reference(ref) -> bool:
+    if not isinstance(ref, dict) or ref.get("version") != PSI_VERSION or ref.get("scale") != PSI_SCALE or ref.get("floor") != PSI_FLOOR:
+        return False
+    edges, counts, n, bins = (ref.get(k) for k in ("edges", "counts", "n", "bins"))
+    return (type(n) is int and n >= 0 and type(bins) is int and bins >= 2
+            and isinstance(edges, list) and all(type(x) is int and 0 <= x <= PSI_SCALE + 1 for x in edges)
+            and edges == sorted(set(edges)) and len(edges) <= bins
+            and (bool(edges) == (n >= bins))
+            and isinstance(counts, list) and len(counts) == len(edges) + 1
+            and all(type(x) is int and x >= 0 for x in counts) and sum(counts) == n)
+
+
+def psi_compare(reference: dict, current: list[float]) -> dict:
+    """Compare only with versioned, validated reference counts and immutable edges."""
+    if not valid_psi_reference(reference):
+        return {"value": None, "status": "incompatible_reference", "counts": None}
+    counts = _psi_counts(_psi_units(current), reference["edges"])
+    if reference["n"] < reference["bins"] or not current:
+        return {"value": None, "status": "insufficient_data", "counts": counts}
+    e = [max(c / reference["n"], PSI_FLOOR) for c in reference["counts"]]
+    a = [max(c / len(current), PSI_FLOOR) for c in counts]
+    value = sum((ai - ei) * math.log(ai / ei) for ai, ei in zip(a, e))
+    return {"value": value, "status": psi_level(value), "counts": counts}
+
+
 def psi(reference: list[float], current: list[float], bins: int = 10) -> float | None:
-    """Индекс стабильности популяции по децилям эталонного распределения. PSI > 0,25 — существенный сдвиг."""
-    if len(reference) < bins or not current:
-        return None
-    ref = sorted(reference)
-    edges = [ref[int(len(ref) * k / bins)] for k in range(1, bins)]
-
-    def shares(values):
-        counts = [0] * bins
-        for v in values:
-            k = 0
-            while k < len(edges) and v >= edges[k]:
-                k += 1
-            counts[k] += 1
-        return [max(c / len(values), 1e-4) for c in counts]
-
-    e, a = shares(reference), shares(current)
-    return round(sum((ai - ei) * math.log(ai / ei) for ai, ei in zip(a, e)), 4)
+    return psi_compare(psi_reference(reference, bins), current)["value"]
 
 
 def brier(pds: list[float], bad: list[bool]) -> float | None:

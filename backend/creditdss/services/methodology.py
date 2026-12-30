@@ -7,7 +7,6 @@
 """
 import copy
 import math
-import random
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -16,11 +15,10 @@ from .. import appsettings, audit
 from ..errors import Conflict, DomainError, NotFound
 from ..models import Application, AuditLog, Decision, Loan, MonitoringReport, ScoringModel, ScoringResult, User
 from ..scoring import metrics, scorecard
-from . import outcomes, quality_monitoring
+from . import outcomes, quality_monitoring, stability
 
 MIN_SAMPLE = 200
 MIN_BAD = 10
-REFERENCE_SIZE = 2000
 
 
 def get(db: Session, model_id: int) -> ScoringModel:
@@ -205,16 +203,6 @@ def override_monitor(db: Session, start: datetime, end: datetime, lo: date, hi: 
             "breakdown": quality_monitoring.override_breakdown(db, final, list(issued.values()))}
 
 
-def scored_features(db: Session, date_from: date | None, date_to: date | None) -> list[dict]:
-    """Признаки заявок, оценённых моделью (без отказов по стоп-факторам), поданных в периоде выборки."""
-    cutoff = datetime.combine(date.today() - timedelta(days=365), datetime.min.time())
-    q = db.query(ScoringResult.features).filter(ScoringResult.pd.isnot(None))
-    q = q.filter(ScoringResult.created_at <= (datetime.combine(date_to, datetime.max.time()) if date_to else cutoff))
-    if date_from:
-        q = q.filter(ScoringResult.created_at >= datetime.combine(date_from, datetime.min.time()))
-    return [f for (f,) in q.all() if f]
-
-
 def _pds(params: dict, features: list[dict]) -> list[float]:
     return [scorecard.pd_from_score(params, scorecard.score(params, f)[0]) for f in features]
 
@@ -256,11 +244,12 @@ def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, d
         res["publication_gate"] = {**comparison, "version": 1,
                                    "blocked_reason": _comparison_failure(comparison)}
 
-    # эталон для PSI (С-15) — оценки всех заявок того же периода, а не только выданных кредитов
-    ref = _pds(m.params, scored_features(db, date_from, date_to))
-    rnd = random.Random(m.version)
-    res["reference_pd"] = [round(p, 6) for p in (ref if len(ref) <= REFERENCE_SIZE
-                                                  else rnd.sample(ref, REFERENCE_SIZE))]
+    # New versioned baseline; no rounded raw sample or random subsampling.
+    # Default reference ends one year ago, before recent scored applications.
+    ref_start = datetime.combine(date_from, datetime.min.time()) if date_from else None
+    ref_end = datetime.combine((date_to + timedelta(days=1)) if date_to else
+                               date.today() - timedelta(days=365) + timedelta(days=1), datetime.min.time())
+    res[stability.REFERENCE_KEY] = stability.make_reference(db, m, ref_start, ref_end)
     m.metrics = res
     audit.log(db, user, f"Проверка версии методики {m.version} на истории", "model", m.version,
               {"ROC AUC": [None, res["auc"]], "Gini": [None, res["gini"]], "KS": [None, res["ks"]],
@@ -375,12 +364,8 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     m = published(db)
     if m is None:
         raise DomainError("Нет опубликованной версии методики")
-    cur_feats = [sr.features for sr in db.query(ScoringResult)
-                 .filter(ScoringResult.created_at >= start, ScoringResult.created_at < end,
-                         ScoringResult.pd.isnot(None)).all() if sr.features]
-    current = _pds(m.params, cur_feats)
-    reference = m.metrics.get("reference_pd") or []
-    psi = metrics.psi(reference, current) if current else None
+    stability_report = stability.comparison(db, m, start, end)
+    psi = stability_report["retrospective"]["value"]
 
     lo, hi = (start - timedelta(days=730)).date(), (end - timedelta(days=366)).date()
     records = matured_records(db, lo, hi, as_of=end.date()-timedelta(days=1))
@@ -405,13 +390,24 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     gini_ref = m.metrics.get("gini")
     st = appsettings.all_(db)
     alerts = []
-    psi_status = metrics.psi_level(psi)
+    psi_status = stability_report["retrospective"]["status"]
+    if psi_status in {"legacy_reference", "incompatible_reference"}:
+        alerts.append("PSI недоступен: необходима новая проверка эталона (версия 2)")
+    elif psi_status == "overlapping_reference":
+        alerts.append("PSI недоступен: периоды мониторинга и эталона пересекаются")
+    elif psi_status == "future_reference":
+        alerts.append("PSI недоступен: эталон находится позже периода мониторинга")
+    elif psi_status == "incomplete_cohort":
+        alerts.append("PSI недоступен: часть исходных снимков несовместима с параметрами модели")
     if psi_status == "warning":
         alerts.append(f"PSI {psi:.3f}: предупреждение о сдвиге (0,10–0,25)")
     elif psi_status == "action":
         alerts.append(f"PSI {psi:.3f}: требуется проверка методики (>0,25)")
     if psi is not None and psi > float(st["psi_alert"]) and psi_status != "action":
         alerts.append(f"PSI {psi:.3f} больше порога {float(st['psi_alert']):.2f}: заметно изменился поток заявок")
+    actual_psi = stability_report["actual"]
+    if actual_psi["status"] in {"warning", "action"}:
+        alerts.append(f"PSI сохранённой PD {actual_psi['value']:.3f}: сдвиг потока данной версии")
     if gini is not None and gini_ref and (gini_ref - gini) / gini_ref > float(st["gini_drop_alert"]):
         alerts.append(f"Gini снизился с {gini_ref:.3f} до {gini:.3f} (более чем на "
                       f"{float(st['gini_drop_alert']) * 100:.0f} %): рассмотрите пересмотр методики")
@@ -419,12 +415,12 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
         alerts.append("Калибровка PD: наблюдаемая доля 90+ отличается от прогнозной в отдельных классах; нужна проверка")
     if any(row["below_gini_floor"] for row in pd_monitor["segments"]["rows"]):
         alerts.append("Gini отдельного канала ниже исследовательского ориентира 0,50; это не подтверждает снижение во времени")
-    db.query(MonitoringReport).filter_by(period=period, model_id=m.id).delete()
-    rep = MonitoringReport(period=period, model_id=m.id, n_scored=len(current), psi=psi, n_matured=len(sample),
+    # Append: existing reports retain their original reference and method.
+    rep = MonitoringReport(period=period, model_id=m.id, n_scored=stability_report["n_scored"], psi=psi, n_matured=len(sample),
                            gini=gini, gini_ref=gini_ref, default_rate=dr, alerts=alerts,
                            details={"matured_issued": [lo.isoformat(), hi.isoformat()], "version": m.version,
                                     "pd_monitor": pd_monitor, "overrides": overrides,
-                                    "retrospective_ks": ks, "psi_status": psi_status})
+                                    "retrospective_ks": ks, "psi_status": psi_status, "stability": stability_report})
     db.add(rep)
     audit.log(db, user, f"Мониторинг методики за {period}", "model", m.version,
               {"PSI": [None, psi], "Gini": [None, gini], "оповещений": [None, len(alerts)]})

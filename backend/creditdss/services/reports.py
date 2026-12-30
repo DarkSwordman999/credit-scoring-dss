@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from ..errors import DomainError
+from . import stability
 from ..models import (RECOMMENDATIONS, STATUSES, Application, Decision, Loan, MonitoringReport, ScoringModel,
                       ScoringResult, User)
 
@@ -150,16 +151,18 @@ def _model(db, start, end, rep, masked):
     p_from, p_to = f"{start:%Y-%m}", f"{end:%Y-%m}"
     versions = {m.id: m.version for m in db.query(ScoringModel).all()}
     reps = (db.query(MonitoringReport).filter(MonitoringReport.period >= p_from, MonitoringReport.period <= p_to)
-            .order_by(MonitoringReport.period).all())
+            .order_by(MonitoringReport.period, MonitoringReport.id).all())
     pub = db.query(ScoringModel).filter_by(status="published").first()
     if pub:
         m = pub.metrics or {}
         rep["summary"] = [("Действующая версия", f"{pub.version} — {pub.name}"),
                           ("ROC AUC при проверке", m.get("auc")), ("Gini при проверке", m.get("gini")),
                           ("KS при проверке", m.get("ks"))]
-    rep["tables"] = [{"title": "Мониторинг по месяцам", "headers": ["Месяц", "Версия", "Оценено заявок", "PSI",
-                                                                    "Созревших кредитов", "Gini", "Gini при проверке",
+    rep["tables"] = [{"title": "Мониторинг по месяцам", "headers": ["Месяц", "Версия", "Оценено заявок", "PSI пересчёта/исторический",
+                                                                    "Статус PSI", "PSI сохранённой PD", "Созревших кредитов", "Gini", "Gini при проверке",
                                                                     "Доля 90+", "Оповещения"],
-                      "rows": [[r.period, versions.get(r.model_id), r.n_scored, r.psi, r.n_matured, r.gini, r.gini_ref,
+                      "rows": [[r.period, versions.get(r.model_id), r.n_scored, r.psi, stability.report_fields(r)["psi_status"],
+                                stability.report_fields(r)["stability"].get("actual", {}).get("value"),
+                                r.n_matured, r.gini, r.gini_ref,
                                 r.default_rate, "; ".join(r.alerts) or "нет"] for r in reps]}]
     return rep

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import (STATUSES, Application, BkiRequest, IntegrationLog, MonitoringReport, ScoringModel, ScoringResult, User)
 from ..security import current_user
-from ..services import backup
+from ..services import backup, stability
 
 router = APIRouter(prefix="/api/dashboard", tags=["Главная"])
 
@@ -79,10 +79,11 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
         waiting = db.query(ScoringModel).filter_by(status="approval").all()
         out["alerts"] = [f"Версия методики {m.version} ждёт утверждения" for m in waiting]
     elif r == "risk_analyst":
-        last = db.query(MonitoringReport).order_by(MonitoringReport.period.desc()).first()
+        last = db.query(MonitoringReport).order_by(MonitoringReport.period.desc(), MonitoringReport.id.desc()).first()
         out["queues"] = []
         out["monitoring"] = None if last is None else {"period": last.period, "psi": last.psi, "gini": last.gini,
-                                                       "gini_ref": last.gini_ref, "alerts": last.alerts}
+                                                       "gini_ref": last.gini_ref, "alerts": last.alerts,
+                                                       "psi_status": stability.report_fields(last)["psi_status"]}
         out["alerts"] = list(last.alerts) if last else []
         approved = db.query(ScoringModel).filter_by(status="approved").all()
         out["alerts"] += [f"Версия методики {m.version} утверждена — можно публиковать" for m in approved]
