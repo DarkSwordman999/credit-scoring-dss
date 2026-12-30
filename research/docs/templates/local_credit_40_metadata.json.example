@@ -1,0 +1,219 @@
+{
+  "schema_version": 2,
+  "synthetic": null,
+  "source_kind": "authorized_bank_export",
+  "target_definition": "90+ days past due within 12 months of issuance",
+  "population": "issued_loans",
+  "source_reference": "",
+  "rights_reference": "",
+  "provenance_verified_by": "",
+  "lawful_access_confirmed": false,
+  "research_use_authorized": false,
+  "pseudonymized": false,
+  "target_window_verified": false,
+  "feature_lineage_verified": false,
+  "as_of": "",
+  "csv_sha256": "",
+  "feature_lineage": {
+    "age": {
+      "source": "",
+      "definition": "Возраст, лет",
+      "availability_basis": ""
+    },
+    "age_at_maturity": {
+      "source": "",
+      "definition": "Возраст на дату погашения, лет",
+      "availability_basis": ""
+    },
+    "citizenship_rf": {
+      "source": "",
+      "definition": "Гражданство РФ",
+      "availability_basis": ""
+    },
+    "employment_type": {
+      "source": "",
+      "definition": "Тип занятости",
+      "availability_basis": ""
+    },
+    "experience_months": {
+      "source": "",
+      "definition": "Стаж на текущем месте, мес.",
+      "availability_basis": ""
+    },
+    "income_confirmed": {
+      "source": "",
+      "definition": "Подтверждённый доход, руб./мес.",
+      "availability_basis": ""
+    },
+    "income": {
+      "source": "",
+      "definition": "Доход для расчёта ПДН, руб./мес.",
+      "availability_basis": ""
+    },
+    "dependents": {
+      "source": "",
+      "definition": "Иждивенцы",
+      "availability_basis": ""
+    },
+    "marital_status": {
+      "source": "",
+      "definition": "Семейное положение",
+      "availability_basis": ""
+    },
+    "education": {
+      "source": "",
+      "definition": "Образование",
+      "availability_basis": ""
+    },
+    "housing": {
+      "source": "",
+      "definition": "Жильё",
+      "availability_basis": ""
+    },
+    "channel": {
+      "source": "",
+      "definition": "Канал поступления",
+      "availability_basis": ""
+    },
+    "amount": {
+      "source": "",
+      "definition": "Запрошенная сумма, руб.",
+      "availability_basis": ""
+    },
+    "term_months": {
+      "source": "",
+      "definition": "Срок, мес.",
+      "availability_basis": ""
+    },
+    "rate": {
+      "source": "",
+      "definition": "Ставка, % годовых",
+      "availability_basis": ""
+    },
+    "new_payment": {
+      "source": "",
+      "definition": "Платёж по запрашиваемому кредиту, руб./мес.",
+      "availability_basis": ""
+    },
+    "amount_to_income": {
+      "source": "",
+      "definition": "Сумма к годовому доходу",
+      "availability_basis": ""
+    },
+    "bki_found": {
+      "source": "",
+      "definition": "Кредитная история найдена",
+      "availability_basis": ""
+    },
+    "loans_count": {
+      "source": "",
+      "definition": "Кредитов в истории",
+      "availability_basis": ""
+    },
+    "active_loans": {
+      "source": "",
+      "definition": "Действующих кредитов",
+      "availability_basis": ""
+    },
+    "total_debt": {
+      "source": "",
+      "definition": "Текущая задолженность, руб.",
+      "availability_basis": ""
+    },
+    "monthly_payments": {
+      "source": "",
+      "definition": "Платежи по действующим кредитам, руб./мес.",
+      "availability_basis": ""
+    },
+    "max_dpd": {
+      "source": "",
+      "definition": "Максимальная просрочка в истории, дн.",
+      "availability_basis": ""
+    },
+    "current_dpd": {
+      "source": "",
+      "definition": "Текущая просрочка, дн.",
+      "availability_basis": ""
+    },
+    "dpd30_12m": {
+      "source": "",
+      "definition": "Просрочек 30+ дней за 12 мес.",
+      "availability_basis": ""
+    },
+    "inquiries_6m": {
+      "source": "",
+      "definition": "Запросов в БКИ за 6 мес.",
+      "availability_basis": ""
+    },
+    "history_months": {
+      "source": "",
+      "definition": "Длина кредитной истории, мес.",
+      "availability_basis": ""
+    },
+    "bankruptcy": {
+      "source": "",
+      "definition": "Сведения о банкротстве",
+      "availability_basis": ""
+    },
+    "debt_to_income": {
+      "source": "",
+      "definition": "Задолженность к годовому доходу",
+      "availability_basis": ""
+    },
+    "abs_client": {
+      "source": "",
+      "definition": "Клиент Банка",
+      "availability_basis": ""
+    },
+    "client_since_months": {
+      "source": "",
+      "definition": "Клиент Банка, мес.",
+      "availability_basis": ""
+    },
+    "salary_project": {
+      "source": "",
+      "definition": "Зарплатный проект Банка",
+      "availability_basis": ""
+    },
+    "salary_avg": {
+      "source": "",
+      "definition": "Зарплатные поступления, руб./мес.",
+      "availability_basis": ""
+    },
+    "accounts_count": {
+      "source": "",
+      "definition": "Счетов в Банке",
+      "availability_basis": ""
+    },
+    "deposits_balance": {
+      "source": "",
+      "definition": "Остаток на вкладах, руб.",
+      "availability_basis": ""
+    },
+    "bank_loans_count": {
+      "source": "",
+      "definition": "Кредитов в Банке",
+      "availability_basis": ""
+    },
+    "pdn": {
+      "source": "",
+      "definition": "ПДН",
+      "availability_basis": ""
+    },
+    "passport_valid": {
+      "source": "",
+      "definition": "Паспорт действителен",
+      "availability_basis": ""
+    },
+    "in_stoplist": {
+      "source": "",
+      "definition": "Во внутреннем стоп-листе",
+      "availability_basis": ""
+    },
+    "in_rosfin": {
+      "source": "",
+      "definition": "В перечне Росфинмониторинга",
+      "availability_basis": ""
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "calibration": "platt",
+  "windows": {
+    "train": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "dev": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "calibration": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ],
+    "test": [
+      "YYYY-MM-DDTHH:MM:SSZ",
+      "YYYY-MM-DDTHH:MM:SSZ"
+    ]
+  }
+}
