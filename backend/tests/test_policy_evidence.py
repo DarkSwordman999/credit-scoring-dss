@@ -100,7 +100,7 @@ def test_policy_snapshot_migration_keeps_legacy_values(client, login, db_url, se
     session.close()
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
-    command.downgrade(cfg, "0005")
+    command.downgrade(cfg, "0006_audit_chain")
     with db.engine().connect() as conn:
         old = conn.execute(text("SELECT * FROM scoring_results ORDER BY id")).mappings().all()
         assert old and "policy_snapshot" not in old[0]
@@ -203,6 +203,8 @@ def test_legacy_conflict_banner_and_resolution_via_permitted_workflow(client, lo
     a = original.json()
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
+    # Disposable test database only: preserve the deployed audit downgrade guard.
+    cfg.attributes["allow_disposable_audit_chain_downgrade"] = True
     command.downgrade(cfg, "0001")
     with db.engine().begin() as conn:
         old = conn.execute(select(Application.__table__).where(Application.id == a["id"])).mappings().one()
