@@ -16,9 +16,11 @@ def cmd_init_db(args) -> None:
 def cmd_run(args) -> None:
     import uvicorn
     from .config import get_settings
-    cmd_init_db(argparse.Namespace(admin_password="admin"))
+    if not get_settings().public_read_only:
+        cmd_init_db(argparse.Namespace(admin_password="admin"))
     ssl = get_settings().ssl
-    print(f"СППР «Кредитный скоринг»: {'https' if ssl else 'http'}://{args.host}:{args.port}/   (API: /api/docs)")
+    entry = "/api/public-demo" if get_settings().public_read_only else "/api/docs"
+    print(f"СППР «Кредитный скоринг»: {'https' if ssl else 'http'}://{args.host}:{args.port}/   (API: {entry})")
     uvicorn.run("creditdss.main:app", host=args.host, port=args.port, log_level="info", access_log=False, timeout_keep_alive=get_settings().timeout_keep_alive,
                 proxy_headers=True, forwarded_allow_ips=get_settings().forwarded_allow_ips, **ssl)
 

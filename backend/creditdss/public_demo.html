@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CreditDSS · публичная витрина</title>
+  <style>
+    :root{color-scheme:light;--ink:#172b4b;--muted:#52647a;--blue:#18437a;--line:#dce4ef;--surface:#fff}
+    *{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+    header{background:#1a3a66;color:white;padding:2rem max(1.25rem,calc((100vw - 1060px)/2))}
+    header p{max-width:680px;color:#dfeafa}h1{font-size:clamp(2rem,4vw,3rem);margin:.3rem 0}h2{font-size:1.3rem;margin-top:0}
+    .tag{display:inline-block;border:1px solid #9db8d8;border-radius:20px;padding:3px 12px;font-size:.8rem;letter-spacing:.04em}
+    main,footer{max-width:1060px;margin:auto;padding:1.25rem}nav{display:flex;flex-wrap:wrap;gap:12px}
+    .notice{border-left:4px solid #c08016;background:#fff8e7;padding:1rem;margin:0 0 1.25rem;color:#704c11}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:1.25rem 0}
+    .card,section{border:1px solid var(--line);border-radius:12px;padding:1.2rem;background:var(--surface)}
+    section{margin:1.25rem 0}.metric{font-size:2rem;font-weight:650;line-height:1.15;display:block}.label{color:var(--muted)}
+    a{color:var(--blue)}header a{color:#fff}details{border-top:1px solid var(--line);padding:.8rem 0}summary{cursor:pointer;font-weight:600}
+    footer{font-size:.92rem;color:var(--muted)}small{font-size:.86rem}figure{margin:1rem 0}figure img{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);display:block}figcaption{font-size:.88rem;color:var(--muted);margin-top:.4rem}
+  </style>
+</head>
+<body>
+  <header>
+    <span class="tag">CreditDSS · публичная витрина · только чтение</span>
+    <h1>Кредитный скоринг</h1>
+    <p>Портфельный исследовательский стенд: как экспертная скоринговая карта, проверка правил, решение специалиста и мониторинг качества связываются в единую систему.</p>
+    <nav aria-label="Навигация"><a href="#workflow">Процесс</a><a href="#screens">Экраны</a><a href="#evidence">Качество</a><a href="#access">Доступ</a></nav>
+  </header>
+  <main>
+    <p class="notice"><strong>Не для реальных решений по кредитам.</strong> Банковская валидность и калибровка PD не подтверждены. Здесь нет входа, персональных данных, операций с заявками и связи с банковской БД.</p>
+    <section id="workflow">
+      <h2>Как устроен процесс</h2>
+      <figure><img src="/public-assets/workflow.png" alt="Анкета, проверки, скоринг, решение"><figcaption>Схема локального процесса.</figcaption></figure>
+      <details open><summary>01 · Сбор и проверка данных</summary><p>В локальном приложении есть анкета, проверка стоп-факторов и согласование условий. В публичной витрине данные не вводятся, запросы во внешние системы не выполняются.</p></details>
+      <details><summary>02 · Объяснимая скоринговая карта</summary><p>Локальная карта объясняет вклад каждой характеристики. Рекомендация не заменяет решение специалиста: можно проверить ограничения и обоснование результата.</p></details>
+      <details><summary>03 · Решение и контроль</summary><p>Полноценный локальный стенд разделяет полномочия пяти ролей; версия методики проходит сравнительную проверку, публикацию и мониторинг.</p></details>
+    </section>
+    <section id="screens">
+      <h2>Экраны локального приложения</h2>
+      <p class="label">Реальные ранее опубликованные снимки синтетического демостенда; шапка с именем сотрудника и индивидуальные строки исключены. Это исторические иллюстрации интерфейса, не интерактивные формы и не текущие метрики.</p>
+      <details open><summary>Мониторинг качества: PSI и Gini</summary>
+        <figure><img src="/public-assets/monitoring.png" alt="Исторический экран мониторинга, график и сводные показатели" loading="lazy"><figcaption>Фрагмент экрана мониторинга методики, без идентификаторов людей.</figcaption></figure>
+      </details>
+      <details><summary>Кредитный портфель: агрегаты по классам риска</summary>
+        <figure><img src="/public-assets/portfolio.png" alt="Исторический экран сводки портфеля по классам риска" loading="lazy"><figcaption>Фрагмент портфельного отчёта, только сводные итоги. Молодые кредиты ещё не созрели.</figcaption></figure>
+      </details>
+    </section>
+    <section id="evidence">
+      <h2>Что говорят опубликованные результаты</h2>
+      <p class="label">Синтетическая демонстрационная история; фиксированные значения из отчёта, а не новые расчёты и не банковские показатели.</p>
+      <div class="grid">
+        <div class="card"><span class="metric">2 240</span><span class="label">созревших выданных кредитов в демо-отчёте</span></div>
+        <div class="card"><span class="metric">3,66%</span><span class="label">средняя прогнозная PD</span></div>
+        <div class="card"><span class="metric">7,77%</span><span class="label">наблюдаемая доля дефолтов</span></div>
+      </div>
+      <p>На этой синтетической истории карта недооценила риск. Требуется независимая валидация на разрешённых профильных данных с подтверждённым окном 90+ дней за 12 месяцев.</p>
+      <p><a href="https://github.com/DarkSwordman999/credit-scoring-dss/blob/main/docs/ROLE_TEST_RUN.md">Отчёт о проверке</a> · <a href="https://github.com/DarkSwordman999/credit-scoring-dss/blob/main/docs/VALIDATION_PLAN.md">План внешней валидации</a></p>
+    </section>
+    <section id="access">
+      <h2>Безопасный доступ и полный локальный сценарий</h2>
+      <p>Гость может только читать эту страницу и фиксированные сведения: операционная часть API, авторизация, экспорт, загрузка документов, кредитные решения и планировщик недоступны.</p>
+      <p>Интерактивный стенд с пятью ролями доступен локально. Следуйте <a href="https://github.com/DarkSwordman999/credit-scoring-dss#запуск">инструкциям запуска</a> на отдельной демобазе.</p>
+      <p><a href="/api/public-demo">Публичные метаданные (JSON)</a> · <a href="/api/health">Статус витрины</a></p>
+    </section>
+  </main>
+  <footer>Исследовательская демонстрация · <a href="https://github.com/DarkSwordman999/credit-scoring-dss">Исходный код и документация</a></footer>
+</body>
+</html>

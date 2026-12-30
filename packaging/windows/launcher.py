@@ -45,11 +45,12 @@ def main() -> None:
     if args:
         cli(args)
         return
-    cli(["init-db"])
-    if _ask_demo():
-        cli(["demo"])
     from creditdss.config import get_settings
     st = get_settings()
+    if not st.public_read_only:
+        cli(["init-db"])
+        if _ask_demo():
+            cli(["demo"])
     port = st.port
     while not _port_free(port):
         port += 1

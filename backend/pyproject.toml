@@ -35,7 +35,7 @@ creditdss = "creditdss.cli:main"
 include = ["creditdss*"]
 
 [tool.setuptools.package-data]
-creditdss = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py", "fonts/*", "static/**/*"]
+creditdss = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py", "fonts/*", "static/**/*", "public_demo.html", "public_demo_assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -10,6 +10,8 @@ datas = [
     (os.path.join(PKG, "static"), "creditdss/static"),
     (os.path.join(PKG, "migrations"), "creditdss/migrations"),
     (os.path.join(PKG, "fonts"), "creditdss/fonts"),
+    (os.path.join(PKG, "public_demo.html"), "creditdss"),
+    (os.path.join(PKG, "public_demo_assets"), "creditdss/public_demo_assets"),
 ]
 hidden = (collect_submodules("creditdss") + collect_submodules("uvicorn") + collect_submodules("apscheduler")
           + collect_submodules("ldap3") + ["openpyxl", "psycopg", "multipart", "fpdf"])

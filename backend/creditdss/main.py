@@ -31,9 +31,10 @@ def _routers():
 async def lifespan(app: FastAPI):
     configure_logging()
     s = get_settings()
-    s.ensure_dirs()
+    if not s.public_read_only:
+        s.ensure_dirs()
     app.state.scheduler = None
-    if s.scheduler_enabled:
+    if s.scheduler_enabled and not s.public_read_only:
         from .scheduler import start
         app.state.scheduler = start()
     emit("service.started", component="api", revision=revision())
@@ -50,19 +51,25 @@ def create_app() -> FastAPI:
     app = FastAPI(title="СППР «Кредитный скоринг» — API", version=__version__, lifespan=lifespan,
                   description="Поддержка принятия решений по оценке кредитоспособности физических лиц. "
                               "Сервис скоринга — отдельный процесс creditdss.scoring_service, метод POST /score.",
-                  debug=False, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+                  debug=False, docs_url=None, redoc_url=None,
+                  openapi_url=None if s.public_read_only else "/api/openapi.json")
     app.state.login_limiter = LoginLimiter()
 
 
-    @app.get("/api/docs", include_in_schema=False)
-    def docs():
-        return swagger_response(openapi_url=app.openapi_url, title=app.title + " — API")
+    if not s.public_read_only:
+        @app.get("/api/docs", include_in_schema=False)
+        def docs():
+            return swagger_response(openapi_url=app.openapi_url, title=app.title + " — API")
 
     if s.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",")],
                            allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Request-ID"])
 
     app.add_middleware(RequestLimitsMiddleware)
+    if s.public_read_only:
+        from .public_demo import PublicReadOnlyMiddleware
+        # Rate limiting remains outside this early, body-free gate.
+        app.add_middleware(PublicReadOnlyMiddleware)
     app.add_middleware(RateLimitMiddleware, namespace="creditdss", enabled=s.rate_limit_enabled,
                        ordinary=s.rate_limit_ordinary, auth=s.rate_limit_auth, heavy=s.rate_limit_heavy,
                        redis_url=s.rate_limit_redis_url, production=s.environment.lower() == "production")
@@ -86,6 +93,12 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=exc.status, content={"detail": exc.message, **exc.data})
 
     app.add_middleware(OperationalLoggingMiddleware, error_response=_unexpected)
+
+    if s.public_read_only:
+        # Do not mount operational routes, auth, SPA, exports, or DB-backed health.
+        from .public_demo import add_public_routes
+        add_public_routes(app)
+        return app
 
     for r in _routers():
         app.include_router(r)

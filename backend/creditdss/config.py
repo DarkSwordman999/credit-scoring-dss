@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     port: int = 8000
     no_browser: bool = False
 
+    # Separate anonymous public showcase; never mounts the operational API or its database.
+    public_read_only: bool = False
     scheduler_enabled: bool = True
     timezone: str = "Europe/Moscow"
     cors_origins: str = ""
@@ -80,6 +82,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_secrets(self):
+        if self.public_read_only:
+            self.scheduler_enabled = False
+            self.ldap_url = ""
+            self.abs_api_key = ""
+            self.scoring_url = ""
+            return self
         if self.environment.lower() != "production":
             return self
         if not self.secret_key or self.secret_key in _WEAK_SECRETS or len(self.secret_key) < 32:

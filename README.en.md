@@ -42,7 +42,7 @@
 | [![Department dashboard and committee queue](diagrams/manuals/screens/scr_dash_head.png)](diagrams/manuals/screens/scr_dash_head.png) | [![Underwriter reviewing the proposed loan terms](diagrams/manuals/screens/scr_decision.png)](diagrams/manuals/screens/scr_decision.png) |
 | The department head can check the workload, see cases awaiting committee review and inspect recent decisions. | The underwriter can approve the loan, change its terms, decline it or request more documents. |
 
-**Try it locally.** Load the demo data and sign in with `underwriter` / `demo`. In **Заявки** (Applications), open a case awaiting review. Compare the recommendation with the credit file, then select **Принять решение** (Make a decision). Loans above the underwriter’s limit go to the committee.
+**Try it locally.** Load the demo data and sign in with `underwriter` using the local credentials printed by `creditdss demo`. In **Заявки** (Applications), open a case awaiting review. Compare the recommendation with the credit file, then select **Принять решение** (Make a decision). Loans above the underwriter’s limit go to the committee.
 
 > The interface and linked manuals are in Russian. The screenshots use fictional applicants. This educational project is unsuitable for real lending decisions.
 
@@ -68,7 +68,7 @@ The scorecard **underestimated defaults** in a [separate synthetic portfolio che
 
 ## Test results
 
-Five concurrent role sessions made 58 requests on Render with no unexpected errors. Two access checks returned HTTP 403 as expected. The 95th percentile response time was 3.39 seconds.
+An isolated [anonymous read-only public showcase](docs/PUBLIC_DEMO.md#english) is implemented; activating it on the existing Render service requires a separately agreed deployment and verification. The results below are historical functional-demo runs. Five concurrent role sessions made 58 requests on Render with no unexpected errors. Two access checks returned HTTP 403 as expected. The 95th percentile response time was 3.39 seconds.
 
 One synthetic application took **1.90 seconds** from creation to simulated disbursement. A separate ₽800,000 case went through the committee in **3.23 seconds**. The [test report](docs/ROLE_TEST_RUN.md) also covers bureau retries and explains why the Bondora comparison could not validate the current scorecard. [API health](https://creditdss-demo.onrender.com/api/health)
 
@@ -85,7 +85,7 @@ creditdss demo
 creditdss run
 ```
 
-Open [the app](http://127.0.0.1:8000/) or [API documentation](http://127.0.0.1:8000/api/docs). The local demo accounts are `officer`, `underwriter` (₽1 million limit), `underwriter2` (₽500,000 limit), `head` and `analyst`. They share the password `demo`. The local demo administrator uses `admin` / `admin`.
+Open [the app](http://127.0.0.1:8000/) or [API documentation](http://127.0.0.1:8000/api/docs). The local demo accounts are `officer`, `underwriter` (₽1 million limit), `underwriter2` (₽500,000 limit), `head` and `analyst`. The `creditdss demo` command prints the local demo credentials in the terminal. They are for an isolated loopback demo only, never for a public service. Before launching an empty database, set the administrator password using `creditdss init-db --admin-password <unique-password>`.
 
 **Docker Compose** with PostgreSQL, the API, scheduler and nginx:
 
