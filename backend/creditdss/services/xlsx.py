@@ -1,16 +1,20 @@
 """Выгрузка таблиц в XLSX (С-16): заголовок, параметры, таблица с автошириной."""
 import io
+import os
 import re
 from datetime import date, datetime
+from itertools import chain, islice
 from urllib.parse import quote
 
 from fastapi.responses import Response
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Border, Font, NamedStyle, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 THIN = Side(style="thin", color="999999")
 _BAD_SHEET = re.compile(r"[\[\]:*?/\\]")           # недопустимы в имени листа Excel
+_MAX_DETAIL_ROWS = 1_048_575  # XLSX limit minus one header row
 _BAD_FILE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')   # недопустимы в имени файла Windows
 
 
@@ -90,39 +94,108 @@ def response(data: bytes, filename: str) -> Response:
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
 
 
+def _write_cell(ws, v, *, header=False, title=False, table=False, numbers=False):
+    c = WriteOnlyCell(ws, value=v)
+    if isinstance(v, str):
+        c.data_type = "s"  # text, including formulas/errors supplied by a user
+    if title:
+        c.font = Font(bold=True, size=14)
+    elif header:
+        c.font = Font(bold=True)
+        c.fill = PatternFill("solid", fgColor="E3EAF4")
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+        c.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
+    elif table:
+        c.style = ("cell_dt" if isinstance(v, datetime) else "cell_d" if isinstance(v, date)
+                   else "cell_num" if numbers and isinstance(v, float) else "cell")
+    return c
+
+
+def _cleanup_write_only(wb):
+    # openpyxl's public Workbook.close() does not remove unfinished sheet XML.
+    # 3.1.5 creates OS-private temp files. Clean only this workbook's writers
+    # on failures (including interrupted input iterators), never a global sweep.
+    for ws in wb.worksheets:
+        writer = getattr(ws, "_writer", None)
+        if writer is None:
+            continue
+        try:
+            if not ws.closed:
+                ws.close()
+        except Exception:
+            # XML may already be broken; never claim it was generated.
+            pass
+        try:
+            if os.path.isfile(writer.out):
+                writer.cleanup()
+        except (OSError, ValueError):
+            pass
+    wb.close()
+
+
+def _sheet_name(raw, used):
+    base = _BAD_SHEET.sub("-", raw)[:31] or "Таблица"
+    name = base
+    n = 2
+    while name.casefold() in used:
+        suffix = f"-{n}"
+        name = base[:31 - len(suffix)] + suffix
+        n += 1
+    used.add(name.casefold())
+    return name
+
+
+def _write_table(wb, t, used):
+    rows = iter(t["rows"])
+    sample = list(islice(rows, 300))  # bounded width estimation, even for one-pass DB generator
+    rows = iter(chain(sample, rows))
+    headers = t["headers"]
+    widths = [min(max(10, max([len(str(h))] + [len(str(r[i])) for r in sample if len(r) > i]) + 2), 60)
+              for i, h in enumerate(headers)]
+    start_next = next(rows, None)
+    # One sheet even for an empty table. If Excel's row limit is reached, a
+    # continuation sheet with the same headers preserves every row explicitly.
+    part = 1
+    while True:
+        raw = t["title"] if part == 1 else f"{t['title'][:24]}-{part}"
+        sh = wb.create_sheet(_sheet_name(raw, used))
+        for i, width in enumerate(widths, 1):
+            sh.column_dimensions[get_column_letter(i)].width = width
+        sh.freeze_panes = "A2"
+        sh.append([_write_cell(sh, h, header=True) for h in headers])
+        count = 0
+        while start_next is not None and count < _MAX_DETAIL_ROWS:
+            sh.append([_write_cell(sh, _cell(v), table=True) for v in start_next])
+            count += 1
+            start_next = next(rows, None)
+        sh.close()
+        if start_next is None:
+            break
+        part += 1
+
+
 def build_tables(title: str, meta: list[tuple[str, str]], summary: list[tuple[str, object]],
                  tables: list[dict]) -> bytes:
-    """Отчёт из нескольких таблиц: первый лист — параметры и итоги, далее лист на каждую таблицу."""
-    wb = Workbook()
+    """Write-only workbook; tables may provide single-use row generators.
+
+    Returned compressed bytes remain in memory for the existing HTTP response
+    contract, but row/cell objects and uncompressed XML do not accumulate.
+    """
+    wb = Workbook(write_only=True)
     _register_styles(wb)
-    ws = wb.active
-    ws.title = "Итоги"
-    _append_text(ws, [title])
-    ws["A1"].font = Font(bold=True, size=14)
-    for k, v in list(meta) + [("Сформирован", datetime.now().strftime("%d.%m.%Y %H:%M"))] + list(summary):
-        _append_text(ws, [k, _cell(v)])
-    ws.column_dimensions["A"].width = 40
-    ws.column_dimensions["B"].width = 30
-    used = {"Итоги"}
-    for t in tables:
-        name = _BAD_SHEET.sub("-", t["title"])[:31] or "Таблица"
-        while name in used:
-            name = name[:28] + f"-{len(used)}"
-        used.add(name)
-        sh = wb.create_sheet(name)
-        _append_text(sh, t["headers"])
-        for c in sh[1]:
-            c.font = Font(bold=True)
-            c.fill = PatternFill("solid", fgColor="E3EAF4")
-            c.alignment = Alignment(wrap_text=True, vertical="center")
-            c.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
-        for r in t["rows"]:
-            _append_text(sh, [_cell(v) for v in r])
-        _style_rows(sh, 2, numbers=False)
-        for i, h in enumerate(t["headers"], start=1):
-            width = max([len(str(h))] + [len(str(r[i - 1])) for r in t["rows"][:300] if len(r) >= i])
-            sh.column_dimensions[get_column_letter(i)].width = min(max(10, width + 2), 60)
-        sh.freeze_panes = "A2"
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    try:
+        ws = wb.create_sheet("Итоги")
+        ws.column_dimensions["A"].width = 40
+        ws.column_dimensions["B"].width = 30
+        ws.append([_write_cell(ws, title, title=True)])
+        for k, v in list(meta) + [("Сформирован", datetime.now().strftime("%d.%m.%Y %H:%M"))] + list(summary):
+            ws.append([_write_cell(ws, k), _write_cell(ws, _cell(v))])
+        ws.close()
+        used = {"итоги"}
+        for t in tables:
+            _write_table(wb, t, used)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+    finally:
+        _cleanup_write_only(wb)

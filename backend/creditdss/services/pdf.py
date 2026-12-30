@@ -60,9 +60,10 @@ def build(title: str, meta: list[tuple[str, str]], tables: list[dict]) -> bytes:
                 table.row([str(h) for h in t["headers"]])
                 for r in rows:
                     table.row([_fmt(v) for v in r])
-        if len(t["rows"]) > MAX_ROWS:
+        total_rows = t.get("total_rows", len(t["rows"]))
+        if total_rows > len(rows):
             pdf.set_font("DejaVu", "", 8)
-            pdf.cell(0, 5, f"Показаны первые {MAX_ROWS} строк из {len(t['rows'])}; полностью таблица есть "
+            pdf.cell(0, 5, f"Показаны первые {len(rows)} строк из {total_rows}; полностью таблица есть "
                            f"в выгрузке XLSX", new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())
 
