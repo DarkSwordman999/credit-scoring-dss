@@ -21,6 +21,8 @@
 
 </div>
 
+**Research demonstration only. Bank-portfolio PD calibration and external validity are unconfirmed; not for real lending decisions.** See the [validation plan](docs/VALIDATION_PLAN.md) and [quality evidence](docs/ROLE_TEST_RUN.md).
+
 ![Application walkthrough](docs/screenshots/creditdss-demo.gif)
 
 *Real local walkthrough: dashboard, application registry, new application, expert scorecard and audit log. All displayed personal data is fictional; these are not ML evaluation results. (13.3 s, 1440 × 900)*

@@ -52,7 +52,8 @@ def monitoring(user: User = Depends(VIEW), db: Session = Depends(get_db)):
     return [{"period": r.period, "version": versions.get(r.model_id), "n_scored": r.n_scored, "psi": r.psi,
              "n_matured": r.n_matured, "gini": r.gini, "gini_ref": r.gini_ref, "default_rate": r.default_rate,
              "alerts": r.alerts, "created_at": r.created_at,
-             "pd_monitor": (r.details or {}).get("pd_monitor"), "overrides": (r.details or {}).get("overrides")}
+             "pd_monitor": (r.details or {}).get("pd_monitor"), "overrides": (r.details or {}).get("overrides"),
+             "ks": (r.details or {}).get("retrospective_ks"), "psi_status": (r.details or {}).get("psi_status")}
             for r in db.query(MonitoringReport).order_by(MonitoringReport.period.desc(), MonitoringReport.id.desc())
             .limit(60).all()]
 
@@ -66,7 +67,8 @@ def run_monitoring(body: MonitorIn, user: User = Depends(ANALYST), db: Session =
     rep = svc.monitor(db, body.period or svc.previous_month(), user)
     db.commit()
     return {"period": rep.period, "psi": rep.psi, "gini": rep.gini, "alerts": rep.alerts,
-            "pd_monitor": rep.details["pd_monitor"], "overrides": rep.details["overrides"]}
+            "pd_monitor": rep.details["pd_monitor"], "overrides": rep.details["overrides"],
+            "ks": rep.details["retrospective_ks"], "psi_status": rep.details["psi_status"]}
 
 
 @router.get("/{model_id}", summary="Версия методики с параметрами")

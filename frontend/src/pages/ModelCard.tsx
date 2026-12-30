@@ -3,6 +3,7 @@ import { Alert, App, Button, Card, Col, DatePicker, Descriptions, Input, InputNu
   Space, Table, Tag, Typography } from "antd";
 import { CopyOutlined, SaveOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -52,6 +53,7 @@ export default function ModelCard() {
   const editable = m.status === "candidate" && can("risk_analyst");
   const met = m.metrics || {};
   const pub = met.published;
+  const gate = met.publication_gate;
 
   const setPoints = (ci: number, bi: number | "default", v: number | null) => {
     const p = structuredClone(params);
@@ -87,7 +89,7 @@ export default function ModelCard() {
   };
 
   const metricRow = (title: string, x: any) =>
-    x ? { key: title, title, auc: x.auc, gini: x.gini, ks: x.ks, n: x.n, bad: x.bad, dr: x.default_rate } : null;
+    x ? { key: title, title, auc: x.auc, gini: x.gini, ks: x.ks, brier: x.brier, n: x.n, bad: x.bad, dr: x.default_rate } : null;
 
   return (
     <>
@@ -105,7 +107,7 @@ export default function ModelCard() {
             </Button>
           )}
           {editable && !dirty && met.gini !== undefined && (
-            <Button loading={busy} onClick={() => call("submit", "Отправлено на утверждение руководителю")}>
+            <Button disabled={!gate || !!gate.blocked_reason} loading={busy} onClick={() => call("submit", "Отправлено на утверждение руководителю")}>
               Отправить на утверждение
             </Button>
           )}
@@ -136,7 +138,7 @@ export default function ModelCard() {
           )}
           {m.status === "approved" && can("risk_analyst") && (
             <Popconfirm title="Опубликовать версию? Действующая уйдёт в архив." onConfirm={() => call("publish", "Версия опубликована")}>
-              <Button type="primary" loading={busy}>Опубликовать</Button>
+              <Button type="primary" disabled={!gate || !!gate.blocked_reason} loading={busy}>Опубликовать</Button>
             </Popconfirm>
           )}
           {m.status === "archived" && m.published_at && can("risk_analyst") && (
@@ -187,12 +189,17 @@ export default function ModelCard() {
                          { title: "ROC AUC", dataIndex: "auc", align: "right", render: (v) => num(v, 3) },
                          { title: "Gini", dataIndex: "gini", align: "right", render: (v) => num(v, 3) },
                          { title: "KS", dataIndex: "ks", align: "right", render: (v) => num(v, 3) },
+                         { title: "Brier", dataIndex: "brier", align: "right", render: (v) => num(v, 4) },
                        ]} />
                 <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
                   Выборка {met.n} кредитов, дефолтов {met.bad} ({pct(met.default_rate)}); проверено {dt(met.checked_at)}.
                 </Typography.Paragraph>
-                {pub && met.gini < pub.gini && (
-                  <Alert type="error" showIcon style={{ marginTop: 8 }} message="Gini ниже, чем у действующей версии: публикация запрещена" />
+                {gate?.blocked_reason ? (
+                  <Alert type="error" showIcon style={{ marginTop: 8 }} message={gate.blocked_reason} />
+                ) : gate ? (
+                  <Alert type="info" showIcon style={{ marginTop: 8 }} message="Сравнительный допуск Gini/Brier пройден. Это не банковская валидация." />
+                ) : m.status !== "published" && (
+                  <Alert type="warning" showIcon style={{ marginTop: 8 }} message="Для допуска нужна новая проверка Gini и Brier" />
                 )}
                 {met.auc < 0.75 && <Alert type="warning" showIcon style={{ marginTop: 8 }} message="ROC AUC ниже 0,75 — требование ТЗ не выполняется" />}
                 {met.calibration && (
@@ -203,6 +210,24 @@ export default function ModelCard() {
                       дефолтов, видно здесь. Средняя PD {pct(met.pd_mean)} при фактической доле {pct(met.default_rate)};
                       показатель Брайера {num(met.brier, 4)}.
                     </Typography.Paragraph>
+                    <Typography.Paragraph type="secondary">
+                      Наклон калибровки: {num(met.calibration_fit?.slope, 3)} (идеал 1);
+                      прогноз/факт: {num(met.predicted_observed_ratio, 3)} (идеал 1).
+                      Неопределённая метрика обозначается «—».
+                    </Typography.Paragraph>
+                    {met.reliability_curve?.length > 0 && <div style={{ height: 220 }}>
+                      <ResponsiveContainer>
+                        <LineChart data={met.reliability_curve} margin={{ left: 0, right: 12, bottom: 8 }}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="pd_mean" type="number" domain={[0, "dataMax"]} tickFormatter={pct} />
+                          <YAxis domain={[0, "dataMax"]} tickFormatter={pct} />
+                          <Tooltip formatter={(v: any) => pct(v)} />
+                          <Legend />
+                          <Line dataKey="pd_mean" name="Идеальная калибровка" stroke="#777" strokeDasharray="5 5" dot={false} />
+                          <Line dataKey="default_rate" name="Наблюдаемая доля 90+" stroke="#1677ff" type="linear" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>}
                     <Table size="small" pagination={false} rowKey="risk_class" dataSource={met.calibration}
                            columns={[
                              { title: "Класс", dataIndex: "risk_class" },
@@ -211,6 +236,18 @@ export default function ModelCard() {
                              { title: "Дефолтов, факт", dataIndex: "default_rate", align: "right", render: (v) => (v == null ? "—" : pct(v)) },
                              { title: "", dataIndex: "deviates", render: (v) => (v ? <Tag color="orange">расходится</Tag> : null) },
                            ]} />
+                    {!!met.threshold_metrics?.length && <>
+                      <Typography.Title level={5}>Пороговая диагностика PD</Typography.Title>
+                      <Typography.Paragraph type="secondary">Фиксированные границы классов риска; доля 90+ ниже порога — не фактическая доля отказов или одобрений.</Typography.Paragraph>
+                      <Table size="small" pagination={false} rowKey="threshold" dataSource={met.threshold_metrics}
+                        columns={[
+                          { title: "PD ≥", dataIndex: "threshold", render: (v) => pct(v) },
+                          { title: "Precision", dataIndex: "precision", render: (v) => pct(v) },
+                          { title: "Recall", dataIndex: "recall", render: (v) => pct(v) },
+                          { title: "FPR", dataIndex: "false_positive_rate", render: (v) => pct(v) },
+                          { title: "90+ ниже порога", dataIndex: "default_rate_below_cutoff", render: (v) => pct(v) },
+                        ]} />
+                    </>}
                     {met.calibration.some((c: any) => c.deviates) && met.suggested_base_odds && (
                       <Alert type="warning" showIcon style={{ marginTop: 8 }}
                              message={`Прогноз расходится с фактом. Для подгонки на той же выборке предложены базовые шансы ${num(met.suggested_base_odds, 2)}:1 (сейчас ${params.base_odds}:1). Порядок заёмщиков и ROC AUC при этом не изменятся.`}

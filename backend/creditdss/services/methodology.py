@@ -3,9 +3,10 @@
 Версия-кандидат создаётся копированием существующей и правится риск-аналитиком (баллы характеристик,
 калибровка). Затем она проверяется на истории: заявки, по которым выданы кредиты и прошло 12 месяцев
 («созревшие»), оцениваются баллами кандидата и действующей версии; целевая переменная — просрочка 90+ дней
-в течение 12 месяцев. Хуже действующей по Gini — на утверждение не отправляется (ПР 7-8, поток 4а).
+в течение 12 месяцев. Ухудшение Gini или Brier запрещает утверждение и публикацию.
 """
 import copy
+import math
 import random
 from datetime import date, datetime, timedelta
 
@@ -110,12 +111,19 @@ def data_provenance(db: Session) -> str:
 
 
 def _calibration_summary(pds, bad, classes):
+    n_bad = sum(bad)
     return {
         "n": len(bad),
         "bad": sum(bad),
         "pd_mean": round(sum(pds) / len(pds), 4) if pds else None,
         "default_rate": round(sum(bad) / len(bad), 4) if bad else None,
         "brier": round(metrics.brier(pds, bad), 4) if pds else None,
+        "ks": metrics.ks(pds, bad),
+        "predicted_observed_ratio": sum(pds) / n_bad if n_bad else None,
+        "calibration_fit": metrics.calibration_slope(pds, bad),
+        "reliability_curve": metrics.calibration_curve(pds, bad),
+        "threshold_metrics": [metrics.threshold_metrics(pds, bad, upper)
+                              for _, upper in classes if upper is not None] if pds else [],
         "calibration": metrics.calibration(pds, bad, classes),
         "adequate_sample": len(bad) >= MIN_SAMPLE and sum(bad) >= MIN_BAD and len(bad)-sum(bad) >= MIN_BAD,
     }
@@ -212,12 +220,14 @@ def _pds(params: dict, features: list[dict]) -> list[float]:
 
 def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, date_to: date | None) -> dict:
     """С-13: метрики ROC AUC, Gini, KS на отложенной выборке созревших кредитов и сравнение с действующей версией."""
+    if m.status not in {"candidate", "published"}:
+        raise Conflict("Проверка разрешена для кандидата или действующей версии")
     records = matured_records(db, date_from, date_to)
     sample = [(sr.features, loan.max_dpd_12m >= 90) for loan, sr in records]
     bad = [b for _, b in sample]
-    if len(sample) < MIN_SAMPLE or sum(bad) < MIN_BAD:
+    if len(sample) < MIN_SAMPLE or sum(bad) < MIN_BAD or len(sample) - sum(bad) < MIN_BAD:
         raise DomainError(f"Недостаточный объём данных: созревших кредитов {len(sample)}, из них с дефолтом "
-                          f"{sum(bad)}; нужно не меньше {MIN_SAMPLE} и {MIN_BAD}")
+                          f"{sum(bad)}; нужно не меньше {MIN_SAMPLE} кредитов и {MIN_BAD} исходов каждого класса")
     feats = [f for f, _ in sample]
     cand_pd = _pds(m.params, feats)
     res = {"period": [date_from.isoformat() if date_from else None, date_to.isoformat() if date_to else None],
@@ -227,14 +237,24 @@ def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, d
     res["provenance"] = data_provenance(db)
     res["bank_validation"] = False
     res["temporal_calibration"] = temporal_calibration(m.params, records, appsettings.get(db, "risk_classes"))
-    res["pd_mean"] = round(sum(cand_pd) / len(cand_pd), 4)
-    res["brier"] = round(metrics.brier(cand_pd, bad), 4)
-    res["calibration"] = metrics.calibration(cand_pd, bad, appsettings.get(db, "risk_classes"))
+    res.update(_calibration_summary(cand_pd, bad, appsettings.get(db, "risk_classes")))
     res["suggested_base_odds"] = scorecard.fit_base_odds(
         m.params, [scorecard.score(m.params, f)[0] for f in feats], res["default_rate"] or 0)
     pub = published(db)
     if pub is not None and pub.id != m.id:
-        res["published"] = {"version": pub.version, **metrics.evaluate(_pds(pub.params, feats), bad)}
+        pub_pd = _pds(pub.params, feats)
+        res["published"] = {"version": pub.version, **metrics.evaluate(pub_pd, bad),
+                            "brier": round(metrics.brier(pub_pd, bad), 4),
+                            "pd_mean": round(sum(pub_pd) / len(pub_pd), 4)}
+        # Keep full precision: presentation rounding must not admit a degradation.
+        comparison = {"baseline_model_id": pub.id, "baseline_version": pub.version,
+                      "candidate_gini": metrics.gini(metrics.auc(cand_pd, bad)),
+                      "baseline_gini": metrics.gini(metrics.auc(pub_pd, bad)),
+                      "candidate_brier": metrics.brier(cand_pd, bad),
+                      "baseline_brier": metrics.brier(pub_pd, bad)}
+        res["publication_gate"] = {**comparison, "version": 1,
+                                   "blocked_reason": _comparison_failure(comparison)}
+
     # эталон для PSI (С-15) — оценки всех заявок того же периода, а не только выданных кредитов
     ref = _pds(m.params, scored_features(db, date_from, date_to))
     rnd = random.Random(m.version)
@@ -247,12 +267,31 @@ def validate(db: Session, user: User, m: ScoringModel, date_from: date | None, d
     return res
 
 
-def _worse_than_published(m: ScoringModel) -> str | None:
-    pub = m.metrics.get("published")
-    if pub and pub.get("gini") is not None and m.metrics.get("gini") is not None and m.metrics["gini"] < pub["gini"]:
-        return (f"Gini версии {m.version} ({m.metrics['gini']:.3f}) ниже, чем у действующей версии "
-                f"{pub['version']} ({pub['gini']:.3f}): публикация запрещена")
+def _comparison_failure(comparison: dict) -> str | None:
+    """Compare the same validated cohort, not metrics from another time period."""
+    fields = ("candidate_gini", "baseline_gini", "candidate_brier", "baseline_brier")
+    for key in fields:
+        value = comparison.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return "Неполная проверка Gini/Brier: публикация запрещена"
+        if (key.endswith("gini") and not -1 <= value <= 1) or (key.endswith("brier") and not 0 <= value <= 1):
+            return "Некорректные метрики Gini/Brier: публикация запрещена"
+    if comparison["candidate_gini"] < comparison["baseline_gini"] - 1e-12:
+        return "Gini ниже, чем у действующей версии: публикация запрещена"
+    if comparison["candidate_brier"] > comparison["baseline_brier"] + 1e-12:
+        return "Brier выше, чем у действующей версии: публикация запрещена"
     return None
+
+
+def _worse_than_published(db: Session, m: ScoringModel) -> str | None:
+    # Old reports cannot prove the strengthened gate. Never infer a pass from missing fields.
+    gate = m.metrics.get("publication_gate")
+    current = published(db)
+    if not isinstance(gate, dict) or gate.get("version") != 1 or current is None:
+        return "Нужна новая сравнительная проверка Gini и Brier: публикация запрещена"
+    if gate.get("baseline_model_id") != current.id or gate.get("baseline_version") != current.version:
+        return "Действующая версия изменилась после проверки: публикация запрещена; проверьте нового кандидата"
+    return _comparison_failure(gate)
 
 
 def submit(db: Session, user: User, m: ScoringModel) -> ScoringModel:
@@ -260,7 +299,7 @@ def submit(db: Session, user: User, m: ScoringModel) -> ScoringModel:
         raise Conflict("На утверждение отправляется версия-кандидат")
     if m.metrics.get("gini") is None or not m.metrics.get("outcome_coverage_verified"):
         raise DomainError("Сначала проверьте версию на истории выданных кредитов")
-    worse = _worse_than_published(m)
+    worse = _worse_than_published(db, m)
     if worse:
         raise DomainError(worse)
     m.status = "approval"
@@ -290,7 +329,7 @@ def publish(db: Session, user: User, m: ScoringModel) -> ScoringModel:
         raise Conflict("Опубликовать можно только утверждённую версию")
     if not m.metrics.get("outcome_coverage_verified"):
         raise DomainError("Ранее выполненная проверка не подтверждает полноту исходов; создайте и проверьте новую версию")
-    worse = _worse_than_published(m)
+    worse = _worse_than_published(db, m)
     if worse:
         raise DomainError(worse)
     return _make_current(db, user, m, "Публикация")
@@ -353,15 +392,21 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     pd_monitor["bank_validation"] = False
     overrides = override_monitor(db, start, end, lo, hi)
     gini = None
+    ks = None
     dr = None
     if sample:
         bad = [b for _, b in sample]
         ev = metrics.evaluate(_pds(m.params, [f for f, _ in sample]), bad)
-        gini, dr = ev["gini"], ev["default_rate"]
+        gini, ks, dr = ev["gini"], ev["ks"], ev["default_rate"]
     gini_ref = m.metrics.get("gini")
     st = appsettings.all_(db)
     alerts = []
-    if psi is not None and psi > float(st["psi_alert"]):
+    psi_status = metrics.psi_level(psi)
+    if psi_status == "warning":
+        alerts.append(f"PSI {psi:.3f}: предупреждение о сдвиге (0,10–0,25)")
+    elif psi_status == "action":
+        alerts.append(f"PSI {psi:.3f}: требуется проверка методики (>0,25)")
+    if psi is not None and psi > float(st["psi_alert"]) and psi_status != "action":
         alerts.append(f"PSI {psi:.3f} больше порога {float(st['psi_alert']):.2f}: заметно изменился поток заявок")
     if gini is not None and gini_ref and (gini_ref - gini) / gini_ref > float(st["gini_drop_alert"]):
         alerts.append(f"Gini снизился с {gini_ref:.3f} до {gini:.3f} (более чем на "
@@ -372,7 +417,8 @@ def monitor(db: Session, period: str, user: User | None = None) -> MonitoringRep
     rep = MonitoringReport(period=period, model_id=m.id, n_scored=len(current), psi=psi, n_matured=len(sample),
                            gini=gini, gini_ref=gini_ref, default_rate=dr, alerts=alerts,
                            details={"matured_issued": [lo.isoformat(), hi.isoformat()], "version": m.version,
-                                    "pd_monitor": pd_monitor, "overrides": overrides})
+                                    "pd_monitor": pd_monitor, "overrides": overrides,
+                                    "retrospective_ks": ks, "psi_status": psi_status})
     db.add(rep)
     audit.log(db, user, f"Мониторинг методики за {period}", "model", m.version,
               {"PSI": [None, psi], "Gini": [None, gini], "оповещений": [None, len(alerts)]})

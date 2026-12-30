@@ -42,7 +42,9 @@ def test_candidate_lifecycle(client, login, session):
     assert [c["risk_class"] for c in cal] == ["A", "B", "C", "D", "E"]
     assert sum(c["n"] for c in cal) == m["n"] and sum(c.get("bad", 0) for c in cal) == m["bad"]
     assert 0 <= m["brier"] <= 1
-    if m["gini"] < m["published"]["gini"]:      # на малой истории кандидат может оказаться хуже — берём баллы v1
+    assert 0 <= m["published"]["brier"] <= 1
+    assert m["publication_gate"]["baseline_version"] == 1
+    if m["publication_gate"]["blocked_reason"]:      # кандидат хуже — берём параметры v1
         assert client.post(f"/api/models/{v2['id']}/submit", headers=login("analyst")).status_code == 400
         v1 = client.get(f"/api/models/{ms[1]['id']}", headers=login("analyst")).json()
         client.put(f"/api/models/{v2['id']}", json={"params": v1["params"]}, headers=login("analyst"))

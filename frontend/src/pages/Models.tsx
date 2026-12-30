@@ -26,6 +26,8 @@ interface Mon {
   version: number;
   n_scored: number;
   psi: number | null;
+  psi_status?: string | null;
+  ks?: number | null;
   n_matured: number;
   gini: number | null;
   gini_ref: number | null;
@@ -33,7 +35,7 @@ interface Mon {
   alerts: string[];
   pd_monitor?: {
     n: number; n_matured_total: number; pd_mean: number | null; default_rate: number | null;
-    brier: number | null; adequate_sample: boolean; provenance: string;
+    brier: number | null; ks?: number | null; predicted_observed_ratio?: number | null; calibration_fit?: { slope: number | null }; adequate_sample: boolean; provenance: string;
     calibration: { risk_class: string; n: number; pd_mean: number | null; default_rate: number | null; deviates: boolean }[];
   } | null;
   overrides?: {
@@ -90,7 +92,7 @@ export default function Models() {
                 <>
                   <div className="toolbar">
                     <Typography.Text type="secondary">
-                      PSI — сдвиг потока заявок относительно выборки, на которой проверялась версия (порог 0,25). Gini — качество на кредитах,
+                      PSI — сдвиг потока заявок относительно выборки, на которой проверялась версия (норма &lt;0,10, предупреждение 0,10–0,25, действие &gt;0,25). Gini и KS — качество на кредитах,
                       созревших к концу месяца, при ретроспективной переоценке. Калибровка PD — по сохранённым прогнозам этой версии до выдачи. Разверните строку для анализа калибровки и решений.
                     </Typography.Text>
                     <span className="spacer" />
@@ -112,6 +114,7 @@ export default function Models() {
                           <YAxis domain={[0, "auto"]} />
                           <Tooltip formatter={(v: any) => num(v, 3)} />
                           <Legend />
+                          <ReferenceLine y={0.10} stroke="#d48806" strokeDasharray="4 4" label="предупреждение" />
                           <ReferenceLine y={0.25} stroke="#cf1322" strokeDasharray="4 4" label="порог PSI" />
                           <Line type="monotone" dataKey="psi" name="PSI" stroke="#1f4e8c" strokeWidth={2} />
                           <Line type="monotone" dataKey="gini" name="Gini" stroke="#389e0d" strokeWidth={2} />
@@ -136,7 +139,7 @@ export default function Models() {
                             message={p.provenance === "demo_or_mixed" ? "Демонстрационные или смешанные данные" : "Происхождение данных не подтверждено"}
                             description="Это диагностика портфеля, а не индивидуальный доверительный интервал. Банковская валидность не подтверждена." />
                           <Typography.Paragraph>
-                            Выборка {p.n} из {p.n_matured_total} созревших с признаками; средняя PD {pct(p.pd_mean)}, факт {pct(p.default_rate)}, Brier {num(p.brier, 4)}.
+                            Выборка {p.n} из {p.n_matured_total} созревших с признаками; средняя PD {pct(p.pd_mean)}, факт {pct(p.default_rate)}, Brier {num(p.brier, 4)}; наклон {num(p.calibration_fit?.slope, 3)}, KS архивных PD {num(p.ks, 3)}.
                             {!p.adequate_sample && " Недостаточно наблюдений для вывода о качестве."}
                           </Typography.Paragraph>
                           <Table size="small" rowKey="risk_class" pagination={false} dataSource={p.calibration}
@@ -167,9 +170,10 @@ export default function Models() {
                       { title: "Месяц", dataIndex: "period" },
                       { title: "Версия", dataIndex: "version", render: (v) => `v${v}` },
                       { title: "Оценено заявок", dataIndex: "n_scored", align: "right" },
-                      { title: "PSI", dataIndex: "psi", align: "right", render: (v) => num(v, 3) },
+                      { title: "PSI", dataIndex: "psi", align: "right", render: (v, r) => <>{num(v, 3)} {r.psi_status === "warning" ? <Tag color="orange">внимание</Tag> : r.psi_status === "action" ? <Tag color="red">действие</Tag> : null}</> },
                       { title: "Созревших кредитов", dataIndex: "n_matured", align: "right" },
                       { title: "Gini", dataIndex: "gini", align: "right", render: (v) => num(v, 3) },
+                      { title: "KS", dataIndex: "ks", align: "right", render: (v) => num(v, 3) },
                       { title: "PD (архив)", render: (_, r) => pct(r.pd_monitor?.pd_mean) },
                       { title: "Brier", render: (_, r) => num(r.pd_monitor?.brier, 4) },
                       { title: "Override", render: (_, r) => pct(r.overrides?.rate) },

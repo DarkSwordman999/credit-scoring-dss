@@ -106,3 +106,106 @@ def calibration(pds: list[float], bad: list[bool], classes: list) -> list[dict]:
         out.append({"risk_class": name, "n": n, "bad": n_bad, "pd_mean": round(pd_mean, 4),
                     "default_rate": round(rate, 4), "deviates": n >= 30 and abs(rate - pd_mean) > 2 * se})
     return out
+
+
+def calibration_curve(pds: list[float], bad: list[bool], bins: int = 10) -> list[dict]:
+    """Ordered approximately equal-count bins; never split identical forecasts."""
+    if len(pds) != len(bad) or bins < 1:
+        raise ValueError("Invalid calibration curve inputs")
+    pairs = sorted(zip(pds, bad), key=lambda row: row[0])
+    rows = []
+    start = 0
+    target = max(1, math.ceil(len(pairs) / bins))
+    while start < len(pairs):
+        end = min(start + target, len(pairs))
+        while end < len(pairs) and pairs[end][0] == pairs[end - 1][0]:
+            end += 1
+        group = pairs[start:end]
+        n = len(group)
+        events = sum(int(y) for _, y in group)
+        rows.append({"bin": len(rows) + 1, "n": n, "bad": events,
+                     "pd_min": group[0][0], "pd_max": group[-1][0],
+                     "pd_mean": sum(p for p, _ in group) / n,
+                     "default_rate": events / n})
+        start = end
+    return rows
+
+
+def calibration_slope(pds: list[float], bad: list[bool]) -> dict:
+    """Diagnostic logistic regression y ~ intercept + slope*logit(PD).
+
+    Not a fitted scoring policy or calibration deployment. Return unavailable
+    for degenerate, separated or nonconvergent samples. No ML dependencies.
+    """
+    if len(pds) != len(bad):
+        raise ValueError("Invalid calibration slope inputs")
+    unavailable = {"intercept": None, "slope": None, "status": "insufficient_or_degenerate"}
+    if not pds or not 0 < sum(bad) < len(bad) or any(not math.isfinite(p) or not 0 <= p <= 1 for p in pds):
+        return unavailable
+    x = [math.log(q / (1 - q)) for p in pds for q in [min(1-1e-12, max(1e-12, p))]]
+    mean = sum(x)/len(x)
+    centered = [v-mean for v in x]
+    scale = math.sqrt(sum(v*v for v in centered)/len(x))
+    if scale < 1e-10:
+        return unavailable
+    z = [v/scale for v in centered]
+    a = math.log(sum(bad)/(len(bad)-sum(bad)))
+    b = 0.0
+
+    def loss(a, b):
+        return sum(max(t, 0) + math.log1p(math.exp(-abs(t))) - int(y)*t
+                   for v, y in zip(z, bad) for t in [a+b*v])
+
+    for _ in range(60):
+        predictions = [1/(1+math.exp(-max(-40, min(40, a+b*v)))) for v in z]
+        w = [p*(1-p) for p in predictions]
+        h00 = sum(w)
+        h01 = sum(wi*v for wi, v in zip(w, z))
+        h11 = sum(wi*v*v for wi, v in zip(w, z))
+        g0 = sum(p-int(y) for p, y in zip(predictions, bad))
+        g1 = sum((p-int(y))*v for p, y, v in zip(predictions, bad, z))
+        det = h00*h11-h01*h01
+        if det <= 1e-12 or min(h00, h11) < 1e-8:
+            return unavailable
+        da, db = (h11*g0-h01*g1)/det, (h00*g1-h01*g0)/det
+        if max(abs(da), abs(db)) < 1e-7:
+            if max(abs(a), abs(b)) > 40:
+                return unavailable
+            slope = b/scale
+            return {"intercept": a-slope*mean, "slope": slope, "status": "evaluated"}
+        before = loss(a, b)
+        step = 1.0
+        while step > 1e-8 and loss(a-step*da, b-step*db) > before + 1e-12:
+            step /= 2
+        if step <= 1e-8:
+            return unavailable
+        a, b = a-step*da, b-step*db
+        if max(abs(a), abs(b)) > 60:
+            return unavailable
+    return unavailable
+
+
+def threshold_metrics(pds: list[float], bad: list[bool], threshold: float) -> dict:
+    """At a predefined PD cutoff, predicted high risk is PD >= cutoff."""
+    if len(pds) != len(bad) or not 0 <= threshold <= 1:
+        raise ValueError("Invalid threshold inputs")
+    tp = sum(p >= threshold and y for p, y in zip(pds, bad))
+    fp = sum(p >= threshold and not y for p, y in zip(pds, bad))
+    fn = sum(p < threshold and y for p, y in zip(pds, bad))
+    tn = sum(p < threshold and not y for p, y in zip(pds, bad))
+    def ratio(a, b):
+        return a/b if b else None
+    return {"threshold": threshold, "tp": tp, "fp": fp, "fn": fn, "tn": tn,
+            "precision": ratio(tp, tp+fp), "recall": ratio(tp, tp+fn),
+            "false_positive_rate": ratio(fp, fp+tn), "false_negative_rate": ratio(fn, fn+tp),
+            "default_rate_below_cutoff": ratio(fn, fn+tn)}
+
+
+def psi_level(value: float | None) -> str:
+    if value is None:
+        return "insufficient_data"
+    if value < .1:
+        return "normal"
+    if value <= .25:
+        return "warning"
+    return "action"
