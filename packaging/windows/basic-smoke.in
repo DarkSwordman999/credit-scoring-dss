@@ -1,0 +1,2 @@
+# Basic edition test driver, separate from the full EXE runtime.
+pytest==9.0.3

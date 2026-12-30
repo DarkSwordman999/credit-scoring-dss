@@ -10,7 +10,7 @@
 
 ### Windows
 
-Скачайте `CreditDSS-<версия>-windows-x64.zip` со страницы Releases, распакуйте и запустите `КредитныйСкоринг.exe`. Подробности — в `README.txt` архива.
+Скачайте `CreditDSS-<версия>-windows-x64.zip` со страницы Releases, распакуйте и запустите `КредитныйСкоринг.exe`. Подробности — в `README.txt` архива. Методика проверки ZIP, первого запуска, миграции и полного восстановления: [Windows release verification](WINDOWS_RELEASE_VERIFICATION.md).
 
 ### Docker Compose
 

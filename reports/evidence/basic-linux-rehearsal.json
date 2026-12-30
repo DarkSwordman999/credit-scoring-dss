@@ -1,0 +1,12 @@
+{
+  "checks": {
+    "basic_unit_tests": true,
+    "create": true,
+    "legacy_schema_retained": true,
+    "login": true,
+    "restart_persistence": true
+  },
+  "fixture_only": true,
+  "platform": "linux_rehearsal",
+  "status": "passed"
+}

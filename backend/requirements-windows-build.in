@@ -1,0 +1,5 @@
+# Windows portable build tooling. Runtime dependencies are taken from pyproject.toml.
+pyinstaller==6.11.1
+pyinstaller-hooks-contrib==2024.10
+setuptools==80.9.0
+wheel==0.45.1

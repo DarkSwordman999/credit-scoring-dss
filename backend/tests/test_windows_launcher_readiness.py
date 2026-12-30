@@ -73,3 +73,29 @@ def test_real_uvicorn_health_then_browser(monkeypatch):
             server.should_exit = True
             thread.join(5)
         assert not thread.is_alive()
+
+
+def test_plain_http_probe_does_not_initialize_tls(monkeypatch):
+    # The frozen build used to fail with FileNotFoundError in an unused SSL
+    # trust store even though the application's HTTP endpoint returned 200.
+    class Response:
+        status = 200
+        def read(self, size):
+            return ('{"status":"ok","version":"%s"}' % __version__).encode()
+        def close(self):
+            pass
+    class Connection:
+        def __init__(self, host, port, timeout):
+            assert (host, port) == ("127.0.0.1", 8000)
+        def request(self, method, path):
+            assert (method, path) == ("GET", "/api/health")
+        def getresponse(self):
+            return Response()
+        def close(self):
+            pass
+    def no_tls(*args, **kwargs):
+        raise FileNotFoundError("controlled unavailable CA store")
+    monkeypatch.setattr(launcher.tls, "create_default_context", no_tls)
+    monkeypatch.setattr(launcher, "HTTPConnection", Connection)
+    assert launcher._health_probe("http://127.0.0.1:8000/")
+    assert not launcher._health_probe("https://127.0.0.1:8000/", "missing-cert.pem")

@@ -5,6 +5,8 @@
 КредитныйСкоринг.exe <команда>  — любая команда creditdss (init-db, backup, create-user, monitor, …).
 """
 import json
+from contextlib import closing
+from http.client import HTTPConnection, HTTPSConnection, HTTPException
 import os
 import socket
 import ssl as tls
@@ -12,7 +14,7 @@ import sys
 import threading
 import time
 import webbrowser
-from urllib import request
+from urllib.parse import urlsplit
 
 
 def _reserve_socket(host: str, initial_port: int) -> socket.socket:
@@ -35,16 +37,25 @@ def _reserve_socket(host: str, initial_port: int) -> socket.socket:
 def _health_probe(url: str, certfile: str | None = None) -> bool:
     from creditdss import __version__
     try:
-        # Never route a local health check through a proxy. TLS is verified;
-        # a mismatched or untrusted certificate does not trigger browser launch.
-        handlers = [request.ProxyHandler({})]
-        if certfile:
-            handlers.append(request.HTTPSHandler(context=tls.create_default_context(cafile=certfile)))
-        opener = request.build_opener(*handlers)
-        with opener.open(url + "api/health", timeout=0.8) as response:
-            obj = json.loads(response.read(4096))
-            return response.status == 200 and obj.get("status") == "ok" and obj.get("version") == __version__
-    except (OSError, ValueError, AttributeError):
+        # HTTPConnection is direct and does not initialize unrelated HTTPS
+        # handlers/certificate stores. urllib.build_opener did that even for
+        # HTTP and failed in an otherwise healthy frozen PyInstaller build.
+        target = urlsplit(url)
+        if target.scheme not in ("http", "https") or not target.hostname or target.port is None:
+            return False
+        if target.scheme == "https":
+            # Keep full TLS and hostname verification for HTTPS, using the
+            # configured certificate trust only for this local probe.
+            context = tls.create_default_context(cafile=certfile)
+            connection = HTTPSConnection(target.hostname, target.port, timeout=0.8, context=context)
+        else:
+            connection = HTTPConnection(target.hostname, target.port, timeout=0.8)
+        with closing(connection):
+            connection.request("GET", target.path.rstrip("/") + "/api/health")
+            with closing(connection.getresponse()) as response:
+                obj = json.loads(response.read(4096))
+                return response.status == 200 and obj.get("status") == "ok" and obj.get("version") == __version__
+    except (OSError, ValueError, AttributeError, HTTPException):
         return False
 
 
