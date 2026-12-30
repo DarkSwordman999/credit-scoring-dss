@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Date, and_, case, cast, func, literal, literal_column, select, text, tuple_, type_coerce
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from ..errors import DomainError
 from . import stability
@@ -51,12 +51,13 @@ def _bounds(date_from: date, date_to: date) -> tuple[datetime, datetime]:
     return datetime.combine(date_from, datetime.min.time()), datetime.combine(date_to, datetime.max.time())
 
 
-def _latest_scoring_condition():
-    # The historical contract is the maximum result ID, not most recent wall
-    # clock timestamp. Retrieve only risk/recommendation, not JSON factors.
-    other = aliased(ScoringResult)
-    last_id = select(func.max(other.id)).where(other.application_id == Application.id).correlate(Application).scalar_subquery()
-    return ScoringResult.id == last_id
+def _group_latest(cohort, application_key):
+    # Historical selection is max(result.id), independent of wall-clock order.
+    # Aggregate only the already filtered page/cohort; no correlated subplan
+    # whose join strategy can swing drastically under PostgreSQL statistics.
+    return (select(ScoringResult.application_id, func.max(ScoringResult.id).label("score_id"))
+            .join(cohort, application_key == ScoringResult.application_id)
+            .group_by(ScoringResult.application_id).subquery())
 
 
 def _pct(a: int, b: int) -> float | None:
@@ -121,9 +122,7 @@ def _application_details(db, start, end, masked, limit=None, after=None, include
         bounded = base if last is None else base.where(
             tuple_(Application.created_at, Application.id) > tuple_(literal(last[0]), literal(last[1])))
         page = bounded.limit(size).cte("report_page").prefix_with("MATERIALIZED", dialect="postgresql")
-        latest = (select(ScoringResult.application_id, func.max(ScoringResult.id).label("score_id"))
-                  .join(page, page.c.id == ScoringResult.application_id)
-                  .group_by(ScoringResult.application_id).subquery())
+        latest = _group_latest(page, page.c.id)
         query = (select(page.c.id, page.c.number, page.c.created_at, *names,
                         Product.name.label("product_name"), page.c.amount, page.c.term_months,
                         ScoringResult.risk_class, ScoringResult.recommendation, page.c.status)
@@ -210,10 +209,14 @@ def _sqlite_microseconds(field):
 def _decisions(db, start, end, rep, masked):
     final_filter = (Application.decided_at >= start, Application.decided_at <= end, Application.status.in_(_FINAL))
     risk = func.coalesce(func.nullif(ScoringResult.risk_class, ""), "стоп-фактор")
-    approved_count = func.sum(case((Application.status != "rejected", 1), else_=0))
+    final_rows = (select(Application.id, Application.status).where(*final_filter)
+                  .cte("report_final_applications").prefix_with("MATERIALIZED", dialect="postgresql"))
+    latest = _group_latest(final_rows, final_rows.c.id)
+    approved_count = func.sum(case((final_rows.c.status != "rejected", 1), else_=0))
     by_class = {c: (n, approved) for c, n, approved in db.execute(
-        select(risk, func.count(), approved_count).select_from(Application)
-        .outerjoin(ScoringResult, _latest_scoring_condition()).where(*final_filter).group_by(risk))}
+        select(risk, func.count(), approved_count).select_from(final_rows)
+        .outerjoin(latest, latest.c.application_id == final_rows.c.id)
+        .outerjoin(ScoringResult, ScoringResult.id == latest.c.score_id).group_by(risk))}
     final = sum(v[0] for v in by_class.values())
     approved = sum(v[1] for v in by_class.values())
     label = User.id if masked else User.full_name
@@ -249,21 +252,25 @@ def _decisions(db, start, end, rep, masked):
 
 
 def _portfolio(db, start, end, rep, masked):
+    cohort = (select(Loan.application_id, Loan.amount, Loan.issued_at, Loan.max_dpd_12m, Loan.outcome_observed_through)
+              .join(Application, Application.id == Loan.application_id)
+              .where(Loan.issued_at >= start.date(), Loan.issued_at <= end.date())
+              .cte("report_issued_loans").prefix_with("MATERIALIZED", dialect="postgresql"))
+    latest = _group_latest(cohort, cohort.c.application_id)
     # Same contract as outcomes.known(): complete anniversary window and no
     # observations from a future date; February 29 -> February 28 next year.
     if db.get_bind().dialect.name == "postgresql":
-        anniversary = cast(Loan.issued_at + literal_column("INTERVAL '1 year'"), Date)
+        anniversary = cast(cohort.c.issued_at + literal_column("INTERVAL '1 year'"), Date)
     else:
-        anniversary = type_coerce(case((func.strftime("%m-%d", Loan.issued_at) == "02-29",
-            func.date(Loan.issued_at, "start of month", "+1 year", "+27 days")),
-            else_=func.date(Loan.issued_at, "+1 year")), Date)
-    known = and_(Loan.outcome_observed_through >= anniversary, Loan.outcome_observed_through <= date.today())
+        anniversary = type_coerce(case((func.strftime("%m-%d", cohort.c.issued_at) == "02-29",
+            func.date(cohort.c.issued_at, "start of month", "+1 year", "+27 days")),
+            else_=func.date(cohort.c.issued_at, "+1 year")), Date)
+    known = and_(cohort.c.outcome_observed_through >= anniversary, cohort.c.outcome_observed_through <= date.today())
     risk = func.coalesce(func.nullif(ScoringResult.risk_class, ""), "—")
-    groups = db.execute(select(risk, func.count(), func.sum(_cents(Loan.amount)),
-        func.sum(case((known, 1), else_=0)), func.sum(case((and_(known, Loan.max_dpd_12m >= 90), 1), else_=0)))
-        .select_from(Loan).join(Application, Application.id == Loan.application_id)
-        .outerjoin(ScoringResult, _latest_scoring_condition())
-        .where(Loan.issued_at >= start.date(), Loan.issued_at <= end.date()).group_by(risk)).all()
+    groups = db.execute(select(risk, func.count(), func.sum(_cents(cohort.c.amount)),
+        func.sum(case((known, 1), else_=0)), func.sum(case((and_(known, cohort.c.max_dpd_12m >= 90), 1), else_=0)))
+        .select_from(cohort).outerjoin(latest, latest.c.application_id == cohort.c.application_id)
+        .outerjoin(ScoringResult, ScoringResult.id == latest.c.score_id).group_by(risk)).all()
     n = sum(r[1] for r in groups)
     cents = sum(int(r[2]) for r in groups)
     matured = sum(r[3] for r in groups)
