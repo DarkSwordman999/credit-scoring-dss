@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from ..request_limits import InputModel
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from .. import audit
 from ..config import get_settings
@@ -177,7 +177,8 @@ def latest_by_app(db: Session, apps: list[Application]) -> tuple[dict, dict, dic
     if ids:
         for sr in db.query(ScoringResult).filter(ScoringResult.application_id.in_(ids)).order_by(ScoringResult.id):
             scor[sr.application_id] = sr
-        for d in db.query(Decision).filter(Decision.application_id.in_(ids)).order_by(Decision.id):
+        for d in (db.query(Decision).options(joinedload(Decision.user))
+                  .filter(Decision.application_id.in_(ids)).order_by(Decision.id)):
             decs.setdefault(d.application_id, []).append(d)
         for ln in db.query(Loan).filter(Loan.application_id.in_(ids)):
             loans[ln.application_id] = ln
@@ -212,7 +213,12 @@ def list_applications(status: list[str] | None = Query(default=None), q: str = "
     if user.role == "credit_officer":
         query = query.filter(Application.officer_id == user.id)
     total = query.count()
-    apps = query.order_by(Application.created_at.desc()).offset((max(page, 1) - 1) * size).limit(size).all()
+    # Reuse the existing client join; product/officer are to-one relations.
+    # This leaves filters, ownership, count and pagination unchanged and avoids
+    # a separate lazy SELECT for each applicant in _list_item.
+    apps = (query.options(contains_eager(Application.client), joinedload(Application.product),
+                          joinedload(Application.officer))
+            .order_by(Application.created_at.desc()).offset((max(page, 1) - 1) * size).limit(size).all())
     scor, decs, loans = latest_by_app(db, apps)
     return {"total": total, "items": [_list_item(a, scor.get(a.id), _mask(user), decs.get(a.id), loans.get(a.id))
                                       for a in apps]}
