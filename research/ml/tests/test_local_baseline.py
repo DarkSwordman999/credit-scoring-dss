@@ -40,7 +40,7 @@ def reader(rows):
     return csv.DictReader(s)
 
 
-PLAN = {"schema_version":1,"calibration":"platt","windows":{
+PLAN = {"schema_version":2,"calibration":"platt","bootstrap":m.bootstrap_config(),"windows":{
     k: [f"{yr}-01-01T00:00:00Z",f"{yr}-02-01T00:00:00Z"] for k,yr in
     zip(m.FOLDS,(2016,2019,2022,2025))}}
 AS_OF = m.timestamp("2027-01-01T00:00:00Z")

@@ -23,6 +23,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from threadpoolctl import threadpool_limits
 
+from .cluster_bootstrap import paired_cluster_intervals, bootstrap_config
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 from creditdss.scoring import engine, features, metrics, scorecard, stopfactors
@@ -80,8 +82,11 @@ def _metadata(meta):
 
 
 def _plan(plan):
-    if set(plan) != {"schema_version","calibration","windows"} or plan.get("schema_version") != 1 or plan.get("calibration") not in {"platt", "isotonic", "none"}:
-        raise ValueError("Explicit predeclared calibration method required")
+    if set(plan) != {"schema_version","calibration","windows","bootstrap"} or plan.get("schema_version") != 2 or plan.get("calibration") not in {"platt", "isotonic", "none"}:
+        raise ValueError("Explicit predeclared calibration method and bootstrap plan required")
+    # JSON's equality permits bool == integer; compare canonical typed JSON.
+    if json.dumps(plan["bootstrap"],sort_keys=True) != json.dumps(bootstrap_config(),sort_keys=True):
+        raise ValueError("Explicit predeclared bootstrap configuration required")
     windows = plan.get("windows")
     if not isinstance(windows, dict) or set(windows) != set(FOLDS):
         raise ValueError("Four predeclared temporal windows required")
@@ -131,6 +136,7 @@ def prepare_rows(reader, as_of, bounds):
     missing_by_feature = dict.fromkeys(FEATURES, 0)
     application_keys = set()
     applicant_fold = {}
+    test_cluster_ids = {}
     cutoff = {k: bounds[FOLDS[i+1]][0] if i+1 < len(FOLDS) else as_of
               for i,k in enumerate(FOLDS)}
     for row_number, row in enumerate(reader, 2):
@@ -188,14 +194,19 @@ def prepare_rows(reader, as_of, bounds):
                 reason = "missing_features"
             else:
                 reason = "eligible"
-                parts[fold].append({**vector, "target": int(days >= 90)})
+                eligible = {**vector, "target": int(days >= 90)}
+                if fold == "test":
+                    # Retain only a private integer cluster code; never a model feature.
+                    eligible["_cluster"] = test_cluster_ids.setdefault(applicant,len(test_cluster_ids))
+                parts[fold].append(eligible)
             counts[reason] += 1
             per_fold[fold][reason] += 1
         except (ValueError, TypeError, OverflowError, KeyError) as error:
             # Numeric parsing can embed raw data in exception strings, so no chained errors.
             message = str(error) if str(error) in SAFE_ERRORS else "Malformed or invalid value"
             raise ValueError(f"{message}; CSV row {row_number}") from None
-    return {k: pd.DataFrame(v, columns=[*FEATURES, "target"]) for k,v in parts.items()}, {
+    return {k: pd.DataFrame(v, columns=[*FEATURES, "target", *(["_cluster"] if k == "test" else [])])
+            for k,v in parts.items()}, {
         **counts, "per_fold": per_fold, "missing_by_feature_all_input": missing_by_feature}
 
 
@@ -347,7 +358,7 @@ def _stress_report(y, raw, altered, probability):
             "perturbed_metrics":_rank_report(y,altered,probability,include_curve=False)}
 
 
-def evaluate_parts(parts, method):
+def evaluate_parts(parts, method, *, return_intervals=False):
     """Internal numerical entry point; no weights or individual predictions leave the function."""
     _adequacy(parts)
     params = scorecard.default_params()
@@ -372,6 +383,7 @@ def evaluate_parts(parts, method):
             transform, info = _calibrator(raw_cal, parts["calibration"].target.to_numpy(), method, probability)
             prepared[name] = (predict,probability,selection,transform,info)
         result = {}
+        frozen_predictions = {}
         test = parts["test"]
         y = test.target.to_numpy()
         perturbed = _stress_copy(test)
@@ -380,6 +392,8 @@ def evaluate_parts(parts, method):
         missing = np.random.default_rng(42).choice(len(test),size=math.ceil(len(test)*.1),replace=False)
         for name,(predict,probability,selection,transform,info) in prepared.items():
             raw = predict(test)
+            if return_intervals:
+                frozen_predictions[name+"/raw"] = (raw,probability)
             altered = predict(perturbed)
             report = {"selection":selection, "calibration":info,
                       "raw":_rank_report(y,raw,probability),
@@ -394,11 +408,15 @@ def evaluate_parts(parts, method):
                                     "status":"complete_case_no_imputation"}}}
             if transform is not None:
                 pd_values = transform(raw)
+                if return_intervals:
+                    frozen_predictions[name+"/calibrated"] = (pd_values,True)
                 report["calibrated"] = _rank_report(y,pd_values,True)
                 report["calibrated_segments"] = _segments(test,pd_values,True)
                 report["calibrated_risk_class_diagnostics"] = _risk_class_diagnostics(y,pd_values)
                 report["stress"]["calibrated"] = _stress_report(y,pd_values,transform(altered),True)
             result[name] = report
+        if return_intervals:
+            return result, paired_cluster_intervals(y,test["_cluster"].to_numpy(),frozen_predictions)
     return result
 
 
@@ -441,7 +459,7 @@ def main():
             parts,coverage = prepare_rows(csv.DictReader(stream),as_of,bounds)
         if sha(src) != source_hash:
             raise ValueError("Input changed during read")
-        report = {"schema_version":1,"research_only":True,"production_eligible":False,
+        report = {"schema_version":2,"research_only":True,"production_eligible":False,
                   "external_provenance": "operator_attested_not_independently_certified",
                   "target":TARGET, "data_sha256":source_hash, "plan_sha256":plan_hash,
                   "metadata_sha256":hashlib.sha256(meta_bytes).hexdigest(), "as_of":as_of.isoformat(), "plan":plan,
@@ -449,10 +467,12 @@ def main():
                   "code_sha256":{str(p.relative_to(ROOT)):sha(p) for p in (Path(__file__).resolve(),
                      ROOT/"backend/creditdss/scoring/scorecard.py", ROOT/"backend/creditdss/scoring/stopfactors.py",
                      ROOT/"backend/creditdss/scoring/metrics.py", ROOT/"backend/creditdss/scoring/features.py",
-                     ROOT/"backend/creditdss/scoring/engine.py")},
-                  "coverage":coverage, "models":None}
+                     ROOT/"backend/creditdss/scoring/engine.py",
+                     ROOT/"research/ml/cluster_bootstrap.py")},
+                  "coverage":coverage, "models":None, "paired_cluster_bootstrap":None}
         if not a.check_only:
-            report["models"] = evaluate_parts(parts,plan["calibration"])
+            report["models"], report["paired_cluster_bootstrap"] = evaluate_parts(
+                parts,plan["calibration"],return_intervals=True)
         out.mkdir(mode=0o700,parents=False,exist_ok=False)
         (out/"aggregate-report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False,allow_nan=False),encoding="utf-8")
         print("Private aggregate report generated. No model weights, raw rows or decisions exported.")

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "calibration": "platt",
   "windows": {
     "train": [
@@ -17,6 +17,23 @@
     "test": [
       "YYYY-MM-DDTHH:MM:SSZ",
       "YYYY-MM-DDTHH:MM:SSZ"
+    ]
+  },
+  "bootstrap": {
+    "method": "paired_percentile_cluster_bootstrap",
+    "unit": "applicant",
+    "seed": 20261230,
+    "requested_replicates": 2000,
+    "min_valid_replicates": 1800,
+    "min_cluster_support": 100,
+    "min_class_cluster_support": 50,
+    "min_replicate_class_cluster_support": 20,
+    "max_rank_work": 200000000,
+    "max_slope_work": 200000000,
+    "slope_max_steps": 60,
+    "percentiles": [
+      2.5,
+      97.5
     ]
   }
 }
