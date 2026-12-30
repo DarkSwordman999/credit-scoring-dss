@@ -296,6 +296,12 @@ def test_lost_create_exact_retry(server, page):
         save.press("Enter")
     pw.expect(save).to_be_disabled()
     pw.expect(register).to_be_disabled()
+    # The intercepted request and disabled buttons can precede route.fetch()
+    # completing under concurrent CI load. Pump the Playwright event loop
+    # until the real server commit is observed; never abort before it.
+    deadline = time.monotonic() + 10
+    while not held and time.monotonic() < deadline:
+        page.wait_for_timeout(25)
     assert len(held) == 1
     held[0][0].abort()
     retry = page.get_by_role("button", name="Повторить сохранение")

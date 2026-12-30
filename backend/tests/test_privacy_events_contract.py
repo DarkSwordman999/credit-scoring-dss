@@ -38,9 +38,10 @@ def test_bad_scoring_config_never_transmits_or_falls_back(client, login, session
 
 def test_refusal_code_and_notification_are_explicit(client, login, session, clean_bureau):
     app = create(client, login)
-    assert register(client, login, app["id"]).status_code == 200
+    registered = register(client, login, app["id"])
+    assert registered.status_code == 200
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"),
-                    json={"outcome": "reject", "comment": SENTINEL,
+                    json={"reviewed_scoring_id": registered.json()["scoring"]["id"], "outcome": "reject", "comment": SENTINEL,
                           "refusal_reason_code": "insufficient_verification"})
     assert r.status_code == 200
     assert r.json()["decisions"][-1]["refusal_reason_code"] == "insufficient_verification"
@@ -133,7 +134,7 @@ def test_notification_legacy_status_and_refusal_model_factors_not_client_reason(
     sr = session.query(ScoringResult).filter_by(application_id=aid).one()
     assert sr.stop_factors and sr.stop_factors[0]["code"] == "SF01"
     r = client.post(f"/api/applications/{aid}/decision", headers=login("underwriter"),
-                    json={"outcome":"reject", "comment":SENTINEL})
+                    json={"reviewed_scoring_id": sr.id, "outcome":"reject", "comment":SENTINEL})
     assert r.status_code == 200 and r.json()["decisions"][-1]["refusal_reason_code"] == "not_disclosed"
     sent = session.query(Notification).filter_by(application_id=aid, status="simulated").one()
     assert SENTINEL not in sent.text and "не раскрывается" in sent.text and "возраст" not in sent.text.lower()
