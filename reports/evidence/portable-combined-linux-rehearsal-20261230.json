@@ -1,0 +1,61 @@
+{
+  "archive_sha256": "9c085685612ed00b7939ce721ae551815dd5ae397f2bca78efe9d58df58eefee",
+  "checks": {
+    "actual_scoring": true,
+    "attachment_roundtrip": true,
+    "bundle_restore": true,
+    "first_launch": true,
+    "fixture_application": true,
+    "legacy_history_document_audit": true,
+    "legacy_migration": true,
+    "login": true,
+    "pdf_xlsx": true,
+    "pre_upgrade_snapshot_untouched": true,
+    "restart_persistence": true,
+    "static_assets": true
+  },
+  "fixture_only": true,
+  "launches": [
+    {
+      "occupied_port_skipped": true,
+      "ready": true,
+      "stage": "first-start"
+    },
+    {
+      "occupied_port_skipped": true,
+      "ready": true,
+      "stage": "restart"
+    },
+    {
+      "occupied_port_skipped": true,
+      "ready": true,
+      "stage": "isolated-restore"
+    },
+    {
+      "occupied_port_skipped": true,
+      "ready": true,
+      "stage": "legacy-upgrade"
+    }
+  ],
+  "platform": "linux_rehearsal",
+  "source_commit": "a9a2535a2200d617afed224179e9d01a8040cdcd",
+  "status": "passed",
+  "stops": [
+    {
+      "mode": "signal",
+      "stage": "first-start"
+    },
+    {
+      "mode": "signal",
+      "stage": "restart"
+    },
+    {
+      "mode": "signal",
+      "stage": "isolated-restore"
+    },
+    {
+      "mode": "signal",
+      "stage": "legacy-upgrade"
+    }
+  ]
+}

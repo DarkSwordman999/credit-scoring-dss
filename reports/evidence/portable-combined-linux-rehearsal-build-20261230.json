@@ -1,0 +1,12 @@
+{
+  "application_version": "1.2.0",
+  "archive_sha256": "9c085685612ed00b7939ce721ae551815dd5ae397f2bca78efe9d58df58eefee",
+  "archive_size_bytes": 61859464,
+  "frontend_lock_sha256": "3fcc11c00d6592fcc8fe7be6e53db9ced76a503af5dad1b3c78de626e6378278",
+  "node_version": "v24.24.0",
+  "platform": "linux_rehearsal",
+  "pyinstaller_version": "6.11.1",
+  "python_version": "3.12.16",
+  "runtime_lock_sha256": "c7edbb5451887e85c29f5bcd990e0fdf13c0bf6453f7eb60d6d1612879a78cf0",
+  "source_commit": "a9a2535a2200d617afed224179e9d01a8040cdcd"
+}
