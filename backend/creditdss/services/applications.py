@@ -16,6 +16,7 @@ from ..models import (FINAL_STATUSES, RECOMMENDATIONS, STATUSES, AbsData, Applic
                       Decision, Employment, Loan, Notification, Product, ScoringResult, StopListEntry, User,
                       Verification)
 from . import integration, scoring_client
+from .privacy_events import REFUSAL_REASONS
 
 PASSPORT_SERIES = re.compile(r"^\d{4}$")
 PASSPORT_NUMBER = re.compile(r"^\d{6}$")
@@ -235,7 +236,7 @@ def collect(db: Session, app: Application, user: User | None = None, manual: boo
             return "ok", integration.bki_report(subject, consent_info, st["bki_mode"], st["bki_url"],
                                                 st["bki_demo_failure_rate"])
         except integration.Unavailable as e:
-            return "unavailable", str(e)
+            return "unavailable", "Источник данных временно недоступен"
 
     def run_abs():
         if not need_abs:
@@ -243,7 +244,7 @@ def collect(db: Session, app: Application, user: User | None = None, manual: boo
         try:
             return "ok", integration.abs_client(subject, st["abs_mode"], st["abs_url"])
         except integration.Unavailable as e:
-            return "unavailable", str(e)
+            return "unavailable", "Источник данных временно недоступен"
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         f_bki, f_abs = pool.submit(run_bki), pool.submit(run_abs)
@@ -265,22 +266,22 @@ def collect(db: Session, app: Application, user: User | None = None, manual: boo
         rep = bki_res[1]
         if rep is None:
             db.add(CreditReport(application_id=app.id, found=False, raw={"message": "субъект не найден"}))
-            audit.integration(db, "bki", f"{app.number}: субъект не найден, кредитной истории нет")
+            audit.integration(db, "bki.no_history")
         else:
             raw = rep.pop("raw", {})
             db.add(CreditReport(application_id=app.id, found=True, raw=raw, **rep))
-            audit.integration(db, "bki", f"{app.number}: кредитный отчёт получен")
+            audit.integration(db, "bki.report_received")
     elif bki_res[0] == "unavailable":
         problems.append(bki_res[1])
-        audit.integration(db, "bki", f"{app.number}: {bki_res[1]}", status="error")
+        audit.integration(db, "bki.unavailable")
     if abs_res[0] == "ok":
         d = abs_res[1]
         raw = d.pop("raw", {})
         db.add(AbsData(application_id=app.id, raw=raw, **d))
-        audit.integration(db, "abs", f"{app.number}: данные клиента получены")
+        audit.integration(db, "abs.profile_received")
     elif abs_res[0] == "unavailable":
         problems.append(abs_res[1])
-        audit.integration(db, "abs", f"{app.number}: {abs_res[1]}", status="error")
+        audit.integration(db, "abs.profile_unavailable")
 
     if problems:
         req.attempts += 1
@@ -389,14 +390,28 @@ def _check_terms(app: Application, outcome: str, amount, term, rate) -> None:
         raise DomainError("Неверная ставка")
 
 
+def _refusal_code(outcome: str, code: str | None) -> str | None:
+    if outcome != "reject":
+        if code is not None:
+            raise DomainError("Причина отказа допустима только при отказе", 422)
+        return None
+    # Compatibility for older clients: no human reason inferred from model.
+    if code is None:
+        return "not_disclosed"
+    if code not in REFUSAL_REASONS:
+        raise DomainError("Неизвестная причина отказа", 422)
+    return code
+
+
 def decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
-           comment: str = "") -> Decision:
+           comment: str = "", refusal_reason_code: str | None = None) -> Decision:
     """Решение андеррайтера: одобрить, одобрить на изменённых условиях, отказать или запросить документы."""
     db.refresh(app, with_for_update=True)
     if app.status != "review":
         raise Conflict("Решение принимается по заявке в статусе «На рассмотрении»")
     if outcome not in ("approve", "approve_changed", "reject", "docs"):
         raise DomainError("Неизвестное решение")
+    refusal_reason_code = _refusal_code(outcome, refusal_reason_code)
     comment = (comment or "").strip()
     sr = latest_scoring(db, app.id)
     if outcome == "docs":
@@ -418,7 +433,8 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
     d = Decision(application_id=app.id, user_id=user.id, stage="underwriter",
                  recommendation=sr.recommendation if sr else "", outcome="committee" if over_limit else outcome,
                  amount=amount if outcome != "reject" else None, term_months=term if outcome != "reject" else None,
-                 rate=rate if outcome != "reject" else None, comment=comment)
+                 rate=rate if outcome != "reject" else None, comment=comment,
+                 refusal_reason_code=refusal_reason_code)
     db.add(d)
     if over_limit:
         # С-12: сумма больше лимита полномочий — заявка уходит на кредитный комитет
@@ -432,12 +448,13 @@ def decide(db: Session, user: User, app: Application, outcome: str, amount=None,
 
 
 def committee_decide(db: Session, user: User, app: Application, outcome: str, amount=None, term=None, rate=None,
-                     comment: str = "") -> Decision:
+                     comment: str = "", refusal_reason_code: str | None = None) -> Decision:
     db.refresh(app, with_for_update=True)
     if app.status != "committee":
         raise Conflict("Заявка не на кредитном комитете")
     if outcome not in ("approve", "approve_changed", "reject"):
         raise DomainError("Неизвестное решение")
+    refusal_reason_code = _refusal_code(outcome, refusal_reason_code)
     comment = (comment or "").strip()
     _check_terms(app, outcome, amount, term, rate)
     sr = latest_scoring(db, app.id)
@@ -450,7 +467,8 @@ def committee_decide(db: Session, user: User, app: Application, outcome: str, am
     d = Decision(application_id=app.id, user_id=user.id, stage="committee",
                  recommendation=sr.recommendation if sr else "", outcome=outcome,
                  amount=amount if outcome != "reject" else None, term_months=term if outcome != "reject" else None,
-                 rate=rate if outcome != "reject" else None, comment=comment)
+                 rate=rate if outcome != "reject" else None, comment=comment,
+                 refusal_reason_code=refusal_reason_code)
     db.add(d)
     _finish(db, user, app, outcome, d)
     return d
@@ -461,6 +479,8 @@ def _finish(db: Session, user: User, app: Application, outcome: str, d: Decision
     app.status = "rejected" if outcome == "reject" else "approved"
     app.decided_at = datetime.now()
     changes = {"статус": [prev, app.status]}
+    if outcome == "reject":
+        changes["refusal_reason_code"] = [None, d.refusal_reason_code]
     if d.amount is not None:
         changes.update({"сумма": [None, float(d.amount)], "срок": [None, d.term_months], "ставка": [None, d.rate]})
     stage = "Кредитный комитет" if d.stage == "committee" else "Решение андеррайтера"
@@ -470,20 +490,23 @@ def _finish(db: Session, user: User, app: Application, outcome: str, d: Decision
 
 
 def refusal_reasons(db: Session, app_id: int, n: int = 3) -> list[str]:
-    """Причины отказа для клиента (П-5, уточнение аттестации): стоп-факторы или главные факторы риска."""
-    sr = latest_scoring(db, app_id)
-    if sr is None:
+    """Only final human refusal code. Model explanations are not bank reasons."""
+    final = (db.query(Decision).filter_by(application_id=app_id, outcome="reject")
+             .order_by(Decision.id.desc()).first())
+    if final is None or final.refusal_reason_code not in REFUSAL_REASONS:
+        # Legacy decisions did not record a human reason code.
         return []
-    if sr.stop_factors:
-        return [s["description"] for s in sr.stop_factors]
-    return [f"{x['label']}: {x['bin']}" for x in sr.factors if x.get("effect") == "risk_up"][:n]
+    return [REFUSAL_REASONS[final.refusal_reason_code]]
 
 
 def decision_summary(app: Application, sr: ScoringResult | None, decisions: list[Decision]) -> dict:
     """Кратко для списков: кто и как решил и почему — стоп-факторы, комментарий к решению или главные факторы оценки."""
     final = next((d for d in reversed(decisions) if d.outcome in ("approve", "approve_changed", "reject")), None)
     last = decisions[-1] if decisions else None
-    if sr is not None and sr.stop_factors:
+    if final is not None and final.outcome == "reject":
+        # A model prediction or a private comment is not the human decision reason.
+        reason = REFUSAL_REASONS.get(final.refusal_reason_code or "", "Причина исторического решения не зафиксирована")
+    elif sr is not None and sr.stop_factors:
         reason = "Стоп-фактор: " + "; ".join(s["description"] for s in sr.stop_factors)
     elif final is not None and final.comment:
         reason = final.comment
@@ -505,15 +528,15 @@ def notify_client(db: Session, app: Application, d: Decision) -> Notification:
                 f"{float(d.amount):,.0f} руб. на {d.term_months} мес. под {d.rate:.2f} % годовых. "
                 f"Ждём вас в офисе Банка для оформления договора.").replace(",", " ")
     else:
-        reasons = refusal_reasons(db, app.id)
+        reason = REFUSAL_REASONS.get(d.refusal_reason_code or "")
         text = (f"Уважаемый(ая) {cl.first_name} {cl.middle_name}! По заявке {app.number} Банк принял решение "
                 f"об отказе в кредите.")
-        if reasons:
-            text += " Основные причины: " + "; ".join(reasons).lower() + "."
+        if reason:
+            text += " " + reason
     channel, recipient = ("sms", cl.phone) if cl.phone else ("email", cl.email)
-    n = Notification(application_id=app.id, channel=channel, recipient=recipient, text=text, status="sent")
+    n = Notification(application_id=app.id, channel=channel, recipient=recipient, text=text, status="simulated")
     db.add(n)
-    audit.integration(db, "notify", f"{app.number}: уведомление клиенту ({channel})")
+    audit.integration(db, "notify.simulated")
     return n
 
 
@@ -548,15 +571,15 @@ def issue(db: Session, user: User, app: Application) -> Loan:
     try:
         contract = integration.abs_send_approved(payload, st["abs_mode"], st["abs_url"])
     except integration.Unavailable as e:
-        audit.integration(db, "abs", f"{app.number}: {e}", status="error")
-        raise DomainError(f"Не удалось передать заявку в АБС: {e}", status=503)
+        audit.integration(db, "abs.issue_failed")
+        raise DomainError("Не удалось подтвердить передачу заявки в АБС", status=503) from None
     if db.query(Loan.id).filter_by(contract_number=contract).first():
         raise Conflict("Номер договора уже связан с другой заявкой; требуется сверка АБС")
     loan = Loan(application_id=app.id, contract_number=contract, issued_at=date.today(), amount=d.amount,
                 term_months=d.term_months, rate=d.rate)
     db.add(loan)
     app.status = "issued"
-    audit.integration(db, "abs", f"{app.number}: передана в АБС, договор {contract}")
+    audit.integration(db, "abs.issue_accepted")
     audit.log(db, user, "Кредит выдан", "application", app.number,
               {"статус": ["approved", "issued"], "договор": [None, contract]})
     return loan

@@ -363,6 +363,7 @@ class Decision(Base):
     term_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     comment: Mapped[str] = mapped_column(Text, default="")
+    refusal_reason_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     user: Mapped[User] = relationship()
@@ -396,7 +397,7 @@ class Notification(Base):
     channel: Mapped[str] = mapped_column(String(10))
     recipient: Mapped[str] = mapped_column(String(120))
     text: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(20), default="sent")
+    status: Mapped[str] = mapped_column(String(20), default="simulated")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
@@ -469,3 +470,5 @@ class IntegrationLog(Base):
     direction: Mapped[str] = mapped_column(String(5), default="out")
     status: Mapped[str] = mapped_column(String(10), default="ok")
     message: Mapped[str] = mapped_column(Text)
+    event_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    correlation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)

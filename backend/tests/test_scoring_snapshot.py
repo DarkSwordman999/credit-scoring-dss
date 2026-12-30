@@ -141,13 +141,21 @@ def test_wrong_digest_id_and_version_rejected_without_db_read(client, login, ses
         assert remote.post("/score", json=body, headers={"X-Service-Key":"wrong"}).status_code == 401
 
 
-@pytest.mark.parametrize("failure", ["wrong_recommendation", "wrong_version", "wrong_digest", "input_error"])
+@pytest.mark.parametrize("failure", ["wrong_recommendation", "wrong_version", "wrong_digest", "input_error", "malformed_json", "rate_limited", "network", "http_503"])
 def test_remote_response_integrity_and_422_rollback(client, login, session, monkeypatch, complete_sources, failure):
     monkeypatch.setattr(get_settings(), "scoring_url", "http://scoring.invalid")
     with TestClient(scoring_service.app) as remote:
         def mock_post(url, **kw):
             if failure == "input_error":
                 return httpx.Response(422)
+            if failure == "malformed_json":
+                return httpx.Response(200, content=b"not json")
+            if failure == "rate_limited":
+                return httpx.Response(429)
+            if failure == "network":
+                raise httpx.ConnectError("technical fixture")
+            if failure == "http_503":
+                return httpx.Response(503)
             real = remote.post("/score", json=kw["json"], headers=kw["headers"])
             assert real.status_code == 200
             result = real.json()
@@ -162,8 +170,8 @@ def test_remote_response_integrity_and_422_rollback(client, login, session, monk
         headers = login("officer")
         aid = client.post("/api/applications", json=application_body(), headers=headers).json()["id"]
         reg = client.post(f"/api/applications/{aid}/register", headers=headers)
-    if failure == "input_error":
-        assert reg.status_code == 422
+    if failure not in ("network", "http_503"):
+        assert reg.status_code == (422 if failure in ("input_error", "rate_limited") else 502)
         assert session.get(Application, aid).status == "draft"
         assert session.query(ScoringResult).filter_by(application_id=aid).count() == 0
         assert session.query(CreditReport).filter_by(application_id=aid).count() == 0

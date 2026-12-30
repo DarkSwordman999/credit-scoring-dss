@@ -63,7 +63,7 @@ def create_app() -> FastAPI:
 
     if s.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",")],
-                           allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Request-ID"])
+                           allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Request-ID", "X-Export-ID"])
 
     app.add_middleware(RequestLimitsMiddleware)
     if s.public_read_only:

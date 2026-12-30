@@ -25,7 +25,8 @@ def test_reports_mask_default_head_and_only_explicit_full_is_audited(client, log
     assert client.get("/api/reports/applications", params=params, headers=login("analyst")).status_code == 403
     assert "PRIVACYFIXTURE" in _xlsx_text(client.get("/api/reports/applications", params=params, headers=login("head")))
     session.expire_all()
-    assert session.query(AuditLog).filter(AuditLog.action.startswith("Доступ к полному отчёту")).count() == 1
+    events = session.query(AuditLog).filter_by(action="Сформирована выгрузка", entity_id="applications").all()
+    assert sum(e.changes.get("full_data") is True for e in events) == 1
 
 
 def test_audit_values_hidden_default_and_explicit_head_export(client, login, session):
@@ -38,7 +39,8 @@ def test_audit_values_hidden_default_and_explicit_head_export(client, login, ses
     assert "PRIVACYFIXTURE" in _xlsx_text(client.get("/api/audit", params={"xlsx": True, "full_data": True}, headers=login("head")))
     assert "PRIVACYFIXTURE" not in client.get("/api/audit", headers=login("head")).text
     session.expire_all()
-    assert session.query(AuditLog).filter_by(action="Выгрузка полного журнала аудита").count() == 1
+    events = session.query(AuditLog).filter_by(action="Сформирована выгрузка", entity_id="audit").all()
+    assert sum(e.changes.get("full_data") is True for e in events) == 1
 
 
 def test_analyst_cannot_search_masked_personal_fields(client, login):

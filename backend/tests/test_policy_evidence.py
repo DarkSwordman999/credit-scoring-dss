@@ -100,6 +100,7 @@ def test_policy_snapshot_migration_keeps_legacy_values(client, login, db_url, se
     session.close()
     cfg = migrate.alembic_config(db_url)
     db.engine().dispose()
+    cfg.attributes["allow_disposable_privacy_events_downgrade"] = True  # ephemeral fixture only
     command.downgrade(cfg, "0006_audit_chain")
     with db.engine().connect() as conn:
         old = conn.execute(text("SELECT * FROM scoring_results ORDER BY id")).mappings().all()
@@ -126,6 +127,10 @@ def test_scoring_fallback_preserves_evidence_and_logs(client, login, session, mo
     monkeypatch.setattr(httpx, "post", post)
     app = create(client, login)
     resp = register(client, login, app["id"])
+    if failure == "invalid":
+        assert resp.status_code == 502 and session.get(Application, app["id"]).status == "draft"
+        assert session.query(IntegrationLog).filter_by(system="scoring", status="error").count() == 0
+        return
     assert resp.status_code == 200, resp.text
     card = resp.json()
     assert card["status"] == "review"

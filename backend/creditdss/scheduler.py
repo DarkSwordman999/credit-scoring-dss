@@ -23,7 +23,9 @@ def _job(name: str, mode: str = "immediate"):
             try:
                 msg = fn(s)
                 if msg:
-                    audit.integration(s, "scheduler", f"{name}: {msg}")
+                    audit.integration(s, {"job_retry": "scheduler.retry_completed",
+                                          "job_monitor": "scheduler.monitor_completed",
+                                          "job_backup": "scheduler.backup_completed"}.get(fn.__name__, "scheduler.other_completed"))
                 s.commit()
                 emit("job.completed", component="scheduler", job=fn.__name__,
                      duration_ms=round((perf_counter() - begun) * 1000, 3))
@@ -32,7 +34,9 @@ def _job(name: str, mode: str = "immediate"):
                 emit("job.failed", level=logging.ERROR, component="scheduler", job=fn.__name__,
                      error_type=type(e).__name__, duration_ms=round((perf_counter() - begun) * 1000, 3))
                 try:
-                    audit.integration(s, "scheduler", f"{name}: ошибка {type(e).__name__}", status="error")
+                    audit.integration(s, {"job_retry": "scheduler.retry_failed",
+                                          "job_monitor": "scheduler.monitor_failed",
+                                          "job_backup": "scheduler.backup_failed"}.get(fn.__name__, "scheduler.other_failed"))
                     s.commit()
                 except Exception as audit_error:
                     s.rollback()

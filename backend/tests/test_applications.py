@@ -221,7 +221,8 @@ def test_stop_factor_reject_reason_for_client(client, login, session):
     r = client.post(f"/api/applications/{app['id']}/decision", headers=login("underwriter"), json={"outcome": "reject"})
     assert r.json()["status"] == "rejected"
     n = session.query(Notification).filter_by(application_id=app["id"]).one()
-    assert "возраст" in n.text.lower()
+    assert "возраст" not in n.text.lower()
+    assert "не раскрывается" in n.text.lower() and n.status == "simulated"
 
 
 def test_documents_and_request_docs(client, login):
@@ -275,6 +276,7 @@ def test_scoring_service_fallback(client, login, session, monkeypatch):
     """Сервис скоринга недоступен — оценка по резервной методике с пометкой (ПР 4, табл. 4.3)."""
     from creditdss.config import get_settings
     monkeypatch.setattr(get_settings(), "scoring_url", "http://127.0.0.1:9")
+    monkeypatch.setattr(get_settings(), "scoring_key", "test-scoring")
     app = create(client, login)
     sc = register(client, login, app["id"]).json()["scoring"]
     assert sc["fallback"] is True and sc["model_version"] is None

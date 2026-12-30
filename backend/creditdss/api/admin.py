@@ -2,7 +2,7 @@
 журнал аудита, журнал обмена, резервное копирование."""
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import FileResponse
 from ..request_limits import InputModel
 from pydantic import BaseModel, Field
@@ -14,6 +14,7 @@ from ..errors import Conflict, DomainError, NotFound
 from ..models import ROLES, AuditLog, IntegrationLog, User
 from ..security import hash_password, require, verify_password
 from ..services import backup, xlsx
+from ..services.privacy_events import safe_integration, SYSTEMS, STATUSES
 from .auth import user_out
 
 router = APIRouter(prefix="/api/admin", tags=["Администрирование"], dependencies=[Depends(require("admin"))])
@@ -115,13 +116,7 @@ def _audit_query(db: Session, date_from, date_to, login, action, entity):
     return q.order_by(AuditLog.id.desc())
 
 
-@operations.get("/audit")
-@router.get("/audit", summary="Журнал аудита (С-18)")
-def audit_log(date_from: date | None = None, date_to: date | None = None, login: str = "", action: str = "",
-              entity: str = "", page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), xlsx_: bool = Query(False, alias="xlsx"), full_data: bool = False,
-              user: User = Depends(require("admin", "head")), db: Session = Depends(get_db)):
-    if full_data and user.role != "head":
-        raise DomainError("Полный журнал доступен только руководителю", status=403)
+def _audit_response(db, date_from, date_to, login, action, entity, page, size, xlsx_, full_data):
     q = _audit_query(db, date_from, date_to, login, action, entity)
     if xlsx_:
         rows = [[r.created_at, r.user_login, r.action, r.entity, r.entity_id,
@@ -129,32 +124,44 @@ def audit_log(date_from: date | None = None, date_to: date | None = None, login:
                 for r in q.limit(50000).all()]
         data = xlsx.build("Журнал аудита", ["Время", "Пользователь", "Действие", "Объект", "Номер", "Изменения"], rows,
                           [("Период", f"{date_from or '…'} — {date_to or '…'}")], sheet="Журнал")
-        audit.log(db, user, "Выгрузка полного журнала аудита" if full_data else "Выгрузка маскированного журнала аудита",
-                  "report", "audit", {"полные данные": [None, full_data]})
-        db.commit()
         return xlsx.response(data, "Журнал аудита.xlsx")
     total = q.count()
     items = q.offset((max(page, 1) - 1) * size).limit(size).all()
-    if full_data:
-        audit.log(db, user, "Просмотр полного журнала аудита", "report", "audit", {"полные данные": [None, True]})
-        db.commit()
     return {"total": total, "items": [{"id": r.id, "created_at": r.created_at, "user": r.user_login,
                                        "action": r.action, "entity": r.entity, "entity_id": r.entity_id,
                                        "changes": r.changes if full_data else ({"скрыто": "***"} if r.changes else {})}
                                       for r in items]}
 
 
+@operations.get("/audit")
+@router.get("/audit", summary="Журнал аудита (С-18)")
+def audit_log(response: Response, date_from: date | None = None, date_to: date | None = None, login: str = "", action: str = "",
+              entity: str = "", page: int = Query(1, ge=1, le=1000), size: int = Query(100, ge=1, le=100), xlsx_: bool = Query(False, alias="xlsx"), full_data: bool = False,
+              user: User = Depends(require("admin", "head")), db: Session = Depends(get_db)):
+    if full_data and user.role != "head":
+        raise DomainError("Полный журнал доступен только руководителю", status=403)
+    args = (db, date_from, date_to, login, action, entity, page, size, xlsx_, full_data)
+    if not xlsx_ and not full_data:
+        return _audit_response(*args)
+    period = (date_from.isoformat() if date_from else "", date_to.isoformat() if date_to else "")
+    with audit.export_operation(db, user, "audit", "xlsx" if xlsx_ else "json", full_data, period=period) as export_id:
+        result = _audit_response(*args)
+    (result if xlsx_ else response).headers["X-Export-ID"] = export_id
+    return result
+
+
 @operations.get("/integration-log")
 @router.get("/integration-log", summary="Журнал обмена с внешними системами")
 def integration_log(system: str = "", status: str = "", limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0, le=100000), user: User = Depends(require("admin", "risk_analyst")),
                     db: Session = Depends(get_db)):
+    if (system and system not in SYSTEMS) or (status and status not in STATUSES):
+        raise DomainError("Недопустимый фильтр журнала", 422)
     q = db.query(IntegrationLog)
     if system:
         q = q.filter(IntegrationLog.system == system)
     if status:
         q = q.filter(IntegrationLog.status == status)
-    return [{"id": r.id, "created_at": r.created_at, "system": r.system, "direction": r.direction,
-             "status": r.status, "message": r.message} for r in q.order_by(IntegrationLog.id.desc()).offset(offset).limit(limit).all()]
+    return [safe_integration(r) for r in q.order_by(IntegrationLog.id.desc()).offset(offset).limit(limit).all()]
 
 
 @router.get("/backups")

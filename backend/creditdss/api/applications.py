@@ -26,6 +26,7 @@ from ..models import (FINAL_STATUSES, MODEL_STATUSES, RECOMMENDATIONS, ROLES, ST
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
 from ..services import applications as svc
+from ..services.privacy_events import notification_view
 
 router = APIRouter(prefix="/api/applications", tags=["Заявки"])
 
@@ -104,6 +105,7 @@ class ApplicationIn(InputModel):
 
 class DecisionIn(InputModel):
     outcome: Literal["approve", "approve_changed", "reject", "docs"]
+    refusal_reason_code: Literal["not_disclosed", "eligibility", "insufficient_verification", "affordability"] | None = None
     amount: float | None = None
     term_months: int | None = None
     rate: float | None = None
@@ -309,13 +311,13 @@ def card(db: Session, app: Application, user: User) -> dict:
                              "fallback": s.fallback, "policy_snapshot": s.policy_snapshot} for s in scorings],
         "decisions": [{"id": d.id, "stage": d.stage, "outcome": d.outcome, "recommendation": d.recommendation,
                        "amount": float(d.amount) if d.amount is not None else None, "term_months": d.term_months,
-                       "rate": d.rate, "comment": "***" if masked else d.comment, "created_at": d.created_at, "user": d.user.full_name}
+                       "rate": d.rate, "comment": "***" if masked else d.comment, "refusal_reason_code": d.refusal_reason_code,
+                       "created_at": d.created_at, "user": d.user.full_name}
                       for d in db.query(Decision).filter_by(application_id=app.id).order_by(Decision.id).all()],
         "loan": None if loan is None else {"contract_number": loan.contract_number, "issued_at": loan.issued_at,
                                            "amount": float(loan.amount), "term_months": loan.term_months,
                                            "rate": loan.rate, "status": loan.status, "max_dpd_12m": loan.max_dpd_12m, "outcome_observed_through": loan.outcome_observed_through},
-        "notifications": [{"channel": n.channel, "recipient": "***" if masked else n.recipient, "text": "***" if masked else n.text,
-                           "created_at": n.created_at}
+        "notifications": [notification_view(n, masked)
                           for n in db.query(Notification).filter_by(application_id=app.id).all()],
         "refusal_reasons": svc.refusal_reasons(db, app.id) if app.status == "rejected" else [],
         "actions": actions(user, app),
@@ -419,7 +421,7 @@ def rescore(app_id: int, user: User = Depends(require("underwriter")), db: Sessi
 def decision(app_id: int, body: DecisionIn, user: User = Depends(require("underwriter")),
              db: Session = Depends(get_db)):
     app = _get(db, app_id, user)
-    svc.decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment)
+    svc.decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code)
     db.commit()
     return card(db, app, user)
 
@@ -429,7 +431,7 @@ def committee(app_id: int, body: DecisionIn, user: User = Depends(require("head"
     app = _get(db, app_id, user)
     if body.outcome == "docs":
         raise DomainError("Кредитный комитет принимает решение: одобрить или отказать")
-    svc.committee_decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment)
+    svc.committee_decide(db, user, app, body.outcome, body.amount, body.term_months, body.rate, body.comment, body.refusal_reason_code)
     db.commit()
     return card(db, app, user)
 

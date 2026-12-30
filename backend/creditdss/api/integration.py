@@ -56,7 +56,6 @@ def loans_state(body: LoansIn, _: str = Depends(abs_key), db: Session = Depends(
             loan.max_dpd_12m = max(loan.max_dpd_12m, item.max_dpd_12m)
         loan.status = item.status
         found += 1
-    audit.integration(db, "abs", f"обслуживание кредитов: обновлено {found}, не найдено {len(missing)}",
-                      direction="in", status="ok" if not missing else "warn")
+    audit.integration(db, "abs.servicing_updated" if not missing else "abs.servicing_partial")
     db.commit()
     return {"updated": found, "not_found": missing}

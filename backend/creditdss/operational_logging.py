@@ -1,4 +1,5 @@
 """Безопасные структурированные эксплуатационные события (JSON Lines, stdout)."""
+from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
 import logging
@@ -11,6 +12,13 @@ from starlette.responses import JSONResponse
 
 SERVICE = __package__
 LOG = logging.getLogger(f"{SERVICE}.events")
+REQUEST_ID: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+
+def correlation_id() -> str:
+    return REQUEST_ID.get() or uuid4().hex
+
+
 METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 
@@ -47,6 +55,7 @@ class OperationalLoggingMiddleware:
             return await self.app(scope, receive, send)
 
         request_id = uuid4().hex
+        token = REQUEST_ID.set(request_id)
         started = perf_counter()
         status = None
         error_type = None
@@ -85,4 +94,7 @@ class OperationalLoggingMiddleware:
             if error_type:
                 fields["error_type"] = error_type
             level = logging.ERROR if error_type or code >= 500 else logging.WARNING if code in (401, 403, 413, 429) else logging.INFO
-            emit("http.request", level=level, **fields)
+            try:
+                emit("http.request", level=level, **fields)
+            finally:
+                REQUEST_ID.reset(token)

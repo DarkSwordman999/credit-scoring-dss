@@ -2,7 +2,7 @@
 
 The ID-only endpoint is reserved for committed dossiers. Technical failures can
 use the explicitly marked reserve methodology on the SAME captured features and
-policy. Invalid input or an authentication/configuration rejection never scores
+policy. Invalid input, malformed response or authentication/configuration rejection never scores
 silently using another model.
 """
 import httpx
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..config import get_settings
 from ..errors import DomainError
+from ..operational_logging import emit, correlation_id
 from . import scoring_snapshot as ss
 
 
@@ -23,10 +24,17 @@ def fallback(db: Session, app_id: int, snapshot: ss.Snapshot | None = None) -> d
     return ss.evaluate(snapshot if snapshot is not None else ss.capture(db, app_id), fallback=True)
 
 
-def _technical_failure(db, app_id, snapshot, error_type):
-    audit.integration(db, "scoring", f"сервис скоринга недоступен ({error_type}); заявка {app_id} оценена "
-                                     f"по резервной методике", status="error")
+def _technical_failure(db, app_id, snapshot, event_code):
+    audit.integration(db, event_code)
     return fallback(db, app_id, snapshot)
+
+
+def _rejected(message: str, status: int, code: str):
+    # The registration transaction must roll back, so its DB event is not
+    # committed. The correlated operational event records the rejection without
+    # identifiers, exception text or snapshot/payload.
+    emit("scoring.rejected", event_code=code, request_id=correlation_id(), status=status)
+    return DomainError(message, status)
 
 
 def score(db: Session, app_id: int) -> dict:
@@ -35,12 +43,10 @@ def score(db: Session, app_id: int) -> dict:
     url = settings.scoring_url
     if not url:
         return ss.evaluate(snapshot)
-    # No snapshot data leaves the API without the private service key.
+    # A configured transport without credentials is a misconfiguration, not
+    # a service outage. Never transmit or pick another methodology silently.
     if not settings.scoring_key:
-        return _technical_failure(db, app_id, snapshot, "MissingServiceKey")
-    # Verify deterministic result, not only echoed IDs or a plausible PD.
-    # This calculation is cheap; protects against stale/incorrect service code or
-    # a misrouted response. Elapsed time is intentionally excluded.
+        raise _rejected("Оценка недоступна: ошибка конфигурации сервиса скоринга", 503, "scoring.configuration_invalid")
     expected = ss.response(snapshot)
     try:
         r = httpx.post(url.rstrip("/") + "/score",
@@ -48,12 +54,21 @@ def score(db: Session, app_id: int) -> dict:
                              "snapshot_sha256": snapshot.sha256},
                        headers={"X-Service-Key": settings.scoring_key},
                        timeout=settings.scoring_timeout, trust_env=False, follow_redirects=False)
-        if r.status_code in (401, 403):
-            raise DomainError("Оценка недоступна: ошибка доступа к сервису скоринга", 503)
-        if 400 <= r.status_code < 500 and r.status_code not in (408, 429):
-            # In particular 422 is a rejected computation, not an outage.
-            raise DomainError(ss.BAD_INPUT, 422)
-        r.raise_for_status()
+    except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError):
+        return _technical_failure(db, app_id, snapshot, "scoring.reserve_network")
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError):
+        raise _rejected("Оценка недоступна: ошибка конфигурации сервиса скоринга", 503, "scoring.configuration_invalid") from None
+    if 500 <= r.status_code < 600:
+        return _technical_failure(db, app_id, snapshot, "scoring.reserve_5xx")
+    if r.status_code in (401, 403):
+        raise _rejected("Оценка недоступна: ошибка доступа к сервису скоринга", 503, "scoring.configuration_invalid")
+    if 400 <= r.status_code < 500:
+        raise _rejected(ss.BAD_INPUT, 422, "scoring.input_rejected")
+    # Redirects, malformed successful payloads and mismatched attestations
+    # indicate an untrusted protocol result. Fail closed, not reserve.
+    if r.status_code != 200:
+        raise _rejected("Оценка недоступна: некорректный ответ сервиса скоринга", 502, "scoring.response_invalid")
+    try:
         result = r.json()
         if not isinstance(result, dict):
             raise ValueError("invalid scoring response")
@@ -64,8 +79,7 @@ def score(db: Session, app_id: int) -> dict:
         reference = {k: v for k, v in expected.items() if k != "duration_ms"}
         if ss.canonical(actual) != ss.canonical(reference):
             raise ValueError("response does not match scoring snapshot")
-        # No raw snapshot, attestation or financial payload goes to logging.
-        result.pop("snapshot")
-        return result
-    except (httpx.HTTPError, ValueError, TypeError, OverflowError) as e:
-        return _technical_failure(db, app_id, snapshot, type(e).__name__)
+    except (ValueError, TypeError, OverflowError):
+        raise _rejected("Оценка недоступна: некорректный ответ сервиса скоринга", 502, "scoring.response_invalid") from None
+    result.pop("snapshot")
+    return result

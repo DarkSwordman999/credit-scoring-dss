@@ -5,6 +5,8 @@
 """
 from datetime import date, datetime
 from decimal import Decimal
+from types import SimpleNamespace
+import re
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, Text, cast, func, select
@@ -15,6 +17,7 @@ from ..db import get_db
 from ..errors import DomainError, NotFound
 from ..models import Base, User
 from ..security import require
+from ..services.privacy_events import EVENTS, SYSTEMS, STATUSES, safe_integration
 
 router = APIRouter(prefix="/api/data", tags=["Таблицы БД"])
 VIEW = require("head", "risk_analyst", "admin")
@@ -37,6 +40,12 @@ PII = {
     "verifications": {"message"},
 
 }
+
+
+# Raw table view cannot bypass explicit audited head access to the full audit,
+# or disclose old integration text/notification contact to ANY role.
+ALWAYS_MASKED = {"integration_log": {"message"}, "audit_log": {"changes"},
+                 "notifications": {"recipient", "text"}}
 
 
 def _tables() -> dict:
@@ -79,14 +88,30 @@ def rows(name: str, page: int = Query(1, ge=1, le=1000), size: int = Query(100, 
     if info is None:
         raise NotFound("Таблица не найдена")
     t = info["table"]
-    masked = PII.get(name, set()) if _masked(user) else set()
+    masked = (PII.get(name, set()) if _masked(user) else set()) | ALWAYS_MASKED.get(name, set())
     cols = [c for c in t.columns if (name, c.name) not in HIDDEN]
     q = select(*cols)
     if column and value.strip():
         if column not in t.c or (name, column) in HIDDEN or column in masked:
             raise DomainError("Отбор по этому столбцу недоступен")
         col = t.c[column]
-        if isinstance(col.type, (String, Text)):
+        if name == "integration_log":
+            # Never offer substring searches over untrusted historical metadata.
+            allowed = {"system": SYSTEMS, "direction": {"in", "out"}, "status": STATUSES,
+                       "event_code": set(EVENTS)}
+            if column in allowed:
+                if value.strip() not in allowed[column]:
+                    raise DomainError("Отбор по этому значению недоступен")
+                q = q.where(col == value.strip())
+            elif column == "correlation_id":
+                if not re.fullmatch(r"[a-f0-9]{32}", value.strip()):
+                    raise DomainError("Отбор по этому значению недоступен")
+                q = q.where(col == value.strip())
+            elif column in ("id", "created_at"):
+                q = q.where(cast(col, String) == value.strip())
+            else:
+                raise DomainError("Отбор по этому столбцу недоступен")
+        elif isinstance(col.type, (String, Text)):
             q = q.where(col.icontains(value.strip(), autoescape=True))
         else:
             q = q.where(cast(col, String) == value.strip())
@@ -96,6 +121,14 @@ def rows(name: str, page: int = Query(1, ge=1, le=1000), size: int = Query(100, 
         q = q.order_by(*[c.desc() for c in pk])
     data = db.execute(q.offset((max(page, 1) - 1) * size).limit(size)).mappings().all()
     items = [{k: ("***" if k in masked and r[k] not in (None, "") else _plain(r[k])) for k in r.keys()} for r in data]
+    if name == "integration_log":
+        for item in items:
+            safe = safe_integration(SimpleNamespace(**item))
+            item.update({k: safe[k] for k in ("system", "direction", "status", "event_code", "correlation_id")})
+    if name == "notifications":
+        for item in items:
+            if item.get("status") not in ("simulated", "queued", "delivered"):
+                item["status"] = "legacy_unknown"
     if page == 1:
         audit.log(db, user, "Просмотр таблицы БД", "table", name)
         db.commit()
