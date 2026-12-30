@@ -15,6 +15,32 @@ const CHECKS: Record<string, string> = {
   stoplist: "Внутренний стоп-лист Банка",
 };
 
+// Show the historical rule, not the mutable current policy registry.
+function policyEvidence(snapshot: any): { label: string; detail: string } {
+  if (!snapshot || snapshot.schema !== 1) {
+    return { label: "Снимок матрицы недоступен",
+             detail: "Для этой оценки историческое правило не сохранено; по нынешней политике оно не восстанавливается." };
+  }
+  if (snapshot.basis === "stop_factors") {
+    return { label: "Стоп-факторы: матрица не применялась",
+             detail: "Оценка остановлена до присвоения класса риска. Сработали: " + (snapshot.stop_factor_codes || []).join(", ") };
+  }
+  if (snapshot.basis === "no_matching_rule") {
+    return { label: "Нет подходящей ячейки матрицы",
+             detail: "Действующее на момент оценки правило не найдено; сформирована рекомендация отказа." };
+  }
+  const r = snapshot.rule;
+  if (snapshot.basis !== "matrix" || !r) return { label: "Снимок матрицы недоступен", detail: "Неизвестный формат снимка." };
+  const band = `[${pct(r.pdn_from, 3)}; ${pct(r.pdn_to, 3)})`;
+  const pdBand = `[${pct(snapshot.pd_from, 3)}; ${snapshot.pd_to == null ? "без верхней границы" : pct(snapshot.pd_to, 3)})`;
+  return {
+    label: `Ячейка ${r.risk_class} × ПДН ${band}`,
+    detail: `Диапазон PD: ${pdBand}. Правило: ${OUTCOMES[r.decision] || r.decision}; множитель суммы ${num(r.amount_factor, 3)}; надбавка ${num(r.rate_add, 3)} п.п.`
+      + (snapshot.recommendation !== r.decision ? " Итоговая рекомендация изменена после ограничений суммы." : "")
+      + " Сохранено при оценке. Экспертная политика исследовательского стенда, не норматив банка."
+  };
+}
+
 export default function ApplicationCard() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -98,6 +124,11 @@ export default function ApplicationCard() {
         </Space>
       </div>
 
+      {c.legacy_active_conflict && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+               message="Исторический конфликт активных заявок"
+               description="Старые заявки сохранены. Новая заявка недоступна до завершения всех активных. Сверьте историю и работайте по обычному порядку и полномочиям; не закрывайте заявку без основания." />
+      )}
       {c.collection && c.status === "collecting" && (
         <Alert type={c.collection.status === "failed" ? "error" : "warning"} showIcon style={{ marginBottom: 16 }}
                message="Сбор данных не завершён" description={c.collection.message} />
@@ -302,6 +333,12 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
         <div>
           Рекомендация: <Tag color={REC_COLORS[sc.recommendation]} style={{ fontSize: 14 }}>{sc.recommendation_name}</Tag>
         </div>
+        <Typography.Text type="secondary">
+          <Tooltip title={policyEvidence(sc.policy_snapshot).detail}>
+            <span>{policyEvidence(sc.policy_snapshot).label}</span>
+          </Tooltip>
+          {" — "}{policyEvidence(sc.policy_snapshot).detail}
+        </Typography.Text>
         {sc.rec_amount !== null && (
           <div>
             Рекомендуемые условия: <b>{money(sc.rec_amount)} руб.</b> на <b>{sc.rec_term} мес.</b> под <b>{num(sc.rec_rate)} %</b>
@@ -345,7 +382,11 @@ function Scoring({ sc, c }: { sc: any; c: any }) {
       {c.scoring_history.length > 1 && (
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
           Оценок по заявке: {c.scoring_history.length}. Предыдущие:{" "}
-          {c.scoring_history.slice(1).map((h: any) => `${dt(h.created_at)} — ${h.risk_class || "стоп-фактор"}`).join("; ")}
+          {c.scoring_history.slice(1).map((h: any) => (
+            <Tooltip key={h.id} title={policyEvidence(h.policy_snapshot).detail}>
+              <span style={{ display: "block" }}>{dt(h.created_at)} — {policyEvidence(h.policy_snapshot).label}</span>
+            </Tooltip>
+          ))}
         </Typography.Paragraph>
       )}
     </Card>

@@ -44,8 +44,14 @@ def score(db: Session, app_id: int) -> dict:
                        headers={"X-Service-Key": get_settings().scoring_key},
                        timeout=get_settings().scoring_timeout, trust_env=False)
         r.raise_for_status()
-        return r.json()
-    except httpx.HTTPError as e:
-        audit.integration(db, "scoring", f"сервис скоринга недоступен ({e}); заявка {app_id} оценена "
+        result = r.json()
+        required = {"pd", "score", "risk_class", "pdn", "stop_factors", "factors", "features",
+                    "recommendation", "rec_amount", "rec_term", "rec_rate"}
+        if not isinstance(result, dict) or not required <= result.keys() or result["recommendation"] not in (
+                "approve", "approve_changed", "reject"):
+            raise ValueError("Invalid scoring response")
+        return result
+    except (httpx.HTTPError, ValueError) as e:
+        audit.integration(db, "scoring", f"сервис скоринга недоступен ({type(e).__name__}); заявка {app_id} оценена "
                                          f"по резервной методике", status="error")
         return fallback(db, app_id)

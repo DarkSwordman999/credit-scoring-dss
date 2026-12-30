@@ -25,15 +25,26 @@ DEFAULT_MATRIX = [
 ]
 
 
-def risk_class(pd: float, classes: list) -> str:
-    for name, upper in classes:
+def _class_index(pd: float, classes: list) -> int:
+    for i, (_, upper) in enumerate(classes):
         if upper is None or pd < upper:
-            return name
-    return classes[-1][0]
+            return i
+    return len(classes) - 1
+
+
+def risk_class(pd: float, classes: list) -> str:
+    return classes[_class_index(pd, classes)][0]
+
+
+def _select_rule(cls: str, pdn: float, matrix: list[dict]) -> dict | None:
+    return next((r for r in matrix if r["risk_class"] == cls and r["pdn_from"] <= pdn < r["pdn_to"]), None)
 
 
 def recommend(cls: str, pdn: float, amount: float, term: int, product: dict, matrix: list[dict]) -> dict:
-    rule = next((r for r in matrix if r["risk_class"] == cls and r["pdn_from"] <= pdn < r["pdn_to"]), None)
+    return _recommend_from_rule(_select_rule(cls, pdn, matrix), amount, term, product)
+
+
+def _recommend_from_rule(rule: dict | None, amount: float, term: int, product: dict) -> dict:
     if rule is None or rule["decision"] == "reject":
         return {"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None}
     rec_amount = amount * rule["amount_factor"]
@@ -56,13 +67,26 @@ def evaluate(dossier: dict, params: dict, stop_factor_list: list[dict], classes:
     app, product = dossier["application"], dossier["product"]
     if hits:
         # ПР 5-6, A3: при срабатывании стоп-фактора сразу формируется отказ, переход к сохранению результата
-        res.update({"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None})
+        res.update({"recommendation": "reject", "rec_amount": None, "rec_term": None, "rec_rate": None,
+                    "policy_snapshot": {"schema": 1, "basis": "stop_factors",
+                                        "stop_factor_codes": [hit["code"] for hit in hits]}})
     else:
         s, parts = scorecard.score(params, f)
         pd = scorecard.pd_from_score(params, s)
-        cls = risk_class(pd, classes)
+        i = _class_index(pd, classes)
+        cls = classes[i][0]
         res.update({"pd": round(pd, 5), "score": round(s, 1), "risk_class": cls,
                     "factors": scorecard.explain(parts)})
-        res.update(recommend(cls, f["pdn"], float(app["amount"]), int(app["term_months"]), product, matrix))
+        # Select the rule once; record the exact same row and class threshold used by computation.
+        rule = _select_rule(cls, f["pdn"], matrix)
+        res.update(_recommend_from_rule(rule, float(app["amount"]), int(app["term_months"]), product))
+        res["policy_snapshot"] = {
+            "schema": 1, "basis": "matrix" if rule is not None else "no_matching_rule",
+            "risk_class": cls, "pd": pd, "pdn": f["pdn"],
+            "pd_from": classes[i - 1][1] if i else 0.0, "pd_to": classes[i][1],
+            "rule": {k: rule[k] for k in ("risk_class", "pdn_from", "pdn_to",
+                                         "decision", "amount_factor", "rate_add")} if rule is not None else None,
+            "recommendation": res["recommendation"],
+        }
     res["duration_ms"] = int((time.perf_counter() - t0) * 1000)
     return res

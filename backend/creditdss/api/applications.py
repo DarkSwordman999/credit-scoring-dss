@@ -19,8 +19,9 @@ from .. import audit
 from ..config import get_settings
 from ..db import get_db
 from ..errors import Conflict, DomainError, NotFound
-from ..models import (MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application, ApplicationRequest, AuditLog, BkiRequest,
-                      Client, Consent, CreditReport, Decision, Document, Loan, Notification, PrivacyWithdrawalRequest, ScoringResult, User,
+from ..models import (FINAL_STATUSES, MODEL_STATUSES, RECOMMENDATIONS, ROLES, STATUSES, AbsData, Application,
+                      ApplicationActiveClient, ApplicationRequest, AuditLog, BkiRequest, Client, Consent, CreditReport,
+                      Decision, Document, Loan, Notification, PrivacyWithdrawalRequest, ScoringResult, User,
                       Verification)
 from ..scoring.features import CHOICES, LABELS, display
 from ..security import require
@@ -261,7 +262,10 @@ def card(db: Session, app: Application, user: User) -> dict:
     req = db.query(BkiRequest).filter_by(application_id=app.id).first()
     loan = db.query(Loan).filter_by(application_id=app.id).first()
     sr = scorings[0] if scorings else None
+    # Only a boolean for an already accessible card; no extra application identifiers or PII.
+    active = db.get(ApplicationActiveClient, app.client_id) if app.status not in FINAL_STATUSES else None
     return {
+        "legacy_active_conflict": bool(active and active.active_count > 1),
         "id": app.id, "number": app.number, "status": app.status, "status_name": STATUSES[app.status],
         "created_at": app.created_at, "registered_at": app.registered_at, "decided_at": app.decided_at,
         "officer": app.officer.full_name if app.officer else "",
@@ -296,7 +300,7 @@ def card(db: Session, app: Application, user: User) -> dict:
         "scoring": None if sr is None else _scoring_out(sr),
         "scoring_history": [{"id": s.id, "created_at": s.created_at, "pd": s.pd, "risk_class": s.risk_class,
                              "recommendation": s.recommendation, "model_version": s.model.version if s.model else None,
-                             "fallback": s.fallback} for s in scorings],
+                             "fallback": s.fallback, "policy_snapshot": s.policy_snapshot} for s in scorings],
         "decisions": [{"id": d.id, "stage": d.stage, "outcome": d.outcome, "recommendation": d.recommendation,
                        "amount": float(d.amount) if d.amount is not None else None, "term_months": d.term_months,
                        "rate": d.rate, "comment": "***" if masked else d.comment, "created_at": d.created_at, "user": d.user.full_name}
@@ -318,6 +322,7 @@ def _scoring_out(sr: ScoringResult) -> dict:
     return {"id": sr.id, "created_at": sr.created_at, "pd": sr.pd, "pd_status": "bank_calibration_unverified" if sr.pd is not None else "not_scored",
             "pd_interval": None, "score": sr.score, "risk_class": sr.risk_class,
             "pdn": sr.pdn, "stop_factors": sr.stop_factors, "factors": sr.factors, "features": feats,
+            "policy_snapshot": getattr(sr, "policy_snapshot", None),
             "recommendation": sr.recommendation, "recommendation_name": RECOMMENDATIONS[sr.recommendation],
             "rec_amount": float(sr.rec_amount) if sr.rec_amount is not None else None, "rec_term": sr.rec_term,
             "rec_rate": sr.rec_rate, "fallback": sr.fallback, "duration_ms": sr.duration_ms,

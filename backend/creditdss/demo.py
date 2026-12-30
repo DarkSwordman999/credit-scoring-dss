@@ -245,6 +245,7 @@ class _Gen:
         sr = ScoringResult(application_id=app.id, model_id=self.model.id, created_at=when, pd=res["pd"],
                            score=res["score"], risk_class=res["risk_class"], pdn=res["pdn"],
                            stop_factors=res["stop_factors"], factors=res["factors"], features=res["features"],
+                           policy_snapshot=res["policy_snapshot"],
                            recommendation=res["recommendation"], rec_amount=res["rec_amount"],
                            rec_term=res["rec_term"], rec_rate=res["rec_rate"], duration_ms=res["duration_ms"])
         self.db.add(sr)

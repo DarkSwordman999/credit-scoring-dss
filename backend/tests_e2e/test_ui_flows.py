@@ -117,6 +117,8 @@ def test_register_decide_issue(server, page):
     page.keyboard.press("Enter")
     page.click(f"a:has-text('{number}')")
     page.wait_for_selector("text=Факторы, повлиявшие на оценку")
+    assert page.get_by_text("Ячейка", exact=False).first.is_visible()
+    assert "Сохранено при оценке" in page.locator("body").inner_text()
     page.click("button:has-text('Принять решение')")
     dialog = page.locator(".ant-modal")
     dialog.get_by_label("Одобрить", exact=True).check()

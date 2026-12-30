@@ -333,7 +333,8 @@ def run_scoring(db: Session, app: Application, user: User | None = None) -> Scor
     res = scoring_client.score(db, app.id)
     sr = ScoringResult(application_id=app.id, model_id=res.get("model_id"), pd=res["pd"], score=res["score"],
                        risk_class=res["risk_class"], pdn=res["pdn"], stop_factors=res["stop_factors"],
-                       factors=res["factors"], features=res["features"], recommendation=res["recommendation"],
+                       factors=res["factors"], features=res["features"], policy_snapshot=res.get("policy_snapshot"),
+                       recommendation=res["recommendation"],
                        rec_amount=res["rec_amount"], rec_term=res["rec_term"], rec_rate=res["rec_rate"],
                        fallback=res.get("fallback", False), duration_ms=res.get("duration_ms", 0))
     db.add(sr)

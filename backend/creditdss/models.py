@@ -339,6 +339,7 @@ class ScoringResult(Base):
     stop_factors: Mapped[list] = mapped_column(JSON, default=list)
     factors: Mapped[list] = mapped_column(JSON, default=list)
     features: Mapped[dict] = mapped_column(JSON, default=dict)
+    policy_snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     recommendation: Mapped[str] = mapped_column(String(20))
     rec_amount: Mapped[float | None] = mapped_column(Money, nullable=True)
     rec_term: Mapped[int | None] = mapped_column(Integer, nullable=True)
