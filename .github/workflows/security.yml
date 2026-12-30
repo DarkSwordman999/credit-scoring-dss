@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lock: [requirements-runtime-linux.lock, requirements-dev-linux.lock]
+        lock: [requirements-runtime-linux.lock, requirements-dev-linux.lock, requirements-public-linux.lock]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,3 +22,15 @@ jobs:
       - run: pip install pip-audit==2.10.1
       - name: Проверка зафиксированных зависимостей
         run: pip-audit --disable-pip --no-deps --require-hashes -r backend/${{ matrix.lock }}
+  public-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build isolated public runtime
+        run: docker build --file deploy/Dockerfile.public --tag creditdss-public:test .
+      - name: Check image without database, outbound networking or writable root
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            --cap-drop ALL --security-opt=no-new-privileges \
+            --volume "${{ github.workspace }}/backend/tests_public_runtime/smoke.py:/smoke.py:ro" \
+            --entrypoint python creditdss-public:test /smoke.py --image-root /app

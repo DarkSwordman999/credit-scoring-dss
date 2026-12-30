@@ -1,0 +1,25 @@
+# Optional anonymous read-only image, independent of the full Render runtime.
+FROM python:3.12-slim
+ARG RENDER_GIT_COMMIT
+ENV APP_REVISION=${RENDER_GIT_COMMIT} \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+LABEL org.opencontainers.image.source="https://github.com/DarkSwordman999/credit-scoring-dss" \
+      org.opencontainers.image.description="CreditDSS: read-only portfolio showcase" \
+      org.opencontainers.image.licenses="LicenseRef-Noncommercial"
+WORKDIR /app
+COPY LICENSE ./
+COPY backend/requirements-public-linux.lock ./
+RUN pip install --require-hashes --only-binary=:all: -r requirements-public-linux.lock \
+    && pip check \
+    && useradd --system --uid 1000 credit
+# Deliberate source allowlist. No migration, DB, model, scoring, admin,
+# notification, PDF generation, upload, auth or operational frontend files.
+COPY backend/creditdss/__init__.py backend/creditdss/public_server.py backend/creditdss/public_demo.py \
+     backend/creditdss/http_security.py backend/creditdss/operational_logging.py \
+     backend/creditdss/rate_limit.py backend/creditdss/request_limits.py \
+     backend/creditdss/public_demo.html ./creditdss/
+COPY backend/creditdss/public_demo_assets/monitoring.png backend/creditdss/public_demo_assets/portfolio.png \
+     backend/creditdss/public_demo_assets/workflow.png ./creditdss/public_demo_assets/
+USER credit
+EXPOSE 10000
+CMD ["sh", "-c", "exec uvicorn creditdss.public_server:app --no-access-log --host 0.0.0.0 --port \"${PORT:-10000}\" --http h11 --ws none --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --timeout-keep-alive \"${UVICORN_TIMEOUT_KEEP_ALIVE:-65}\""]

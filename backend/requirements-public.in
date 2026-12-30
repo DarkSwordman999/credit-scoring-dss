@@ -1,0 +1,5 @@
+# Public showcase only; no operational application or optional server extras.
+fastapi==0.169.1
+anyio==4.16.0
+uvicorn==0.32.1
+redis==8.2.1
